@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Close Ads
 // @namespace    https://www.lookmovie2.to/
-// @version      0.6.3
+// @version      0.6.4
 // @description  Closes ads on LookMovie and removes specific reCAPTCHA, banner ads from the page
 // @author       JJJ
 // @match        https://www.lookmovie2.to/*
@@ -24,6 +24,8 @@
         IPreferAdsSelector: 'button.no.stay-free[data-notify-html="buttonStayFree"]',
         notifyDivSelector: 'div.notifyjs-corner',
         bannerAdSelector: '.banner-become-affiliate',
+        floatingMembershipAdSelector: '#floating-ads-internal',
+        internalAdvertisingBannerSelector: '.ad-container[data-ads-url*="bid=adv-internal"]',
         reCaptchaDivStyles: [
             'background-color: rgb(255, 255, 255);',
             'border: 1px solid rgb(204, 204, 204);',
@@ -71,13 +73,19 @@
     const handleAds = () => {
         try {
             // Prioritize removal of reCAPTCHA, notification, and banner ads
-            if (removeElementByStyles(config.reCaptchaDivStyles) ||
-                interactWithElement(config.notifyDivSelector) ||
-                interactWithElement(config.bannerAdSelector) ||
-                interactWithElement(config.closePlayerAdSelector, 'click') ||
-                interactWithElement(config.IPreferAdsSelector, 'click')) {
-                return true;
-            }
+            let handled = false;
+
+            // The current site renders its fixed premium promotion with this ID.
+            handled = interactWithElement(config.floatingMembershipAdSelector) || handled;
+            // Remove the premium promotion injected into listing pages.
+            handled = interactWithElement(config.internalAdvertisingBannerSelector) || handled;
+            handled = removeElementByStyles(config.reCaptchaDivStyles) || handled;
+            handled = interactWithElement(config.notifyDivSelector) || handled;
+            handled = interactWithElement(config.bannerAdSelector) || handled;
+            handled = interactWithElement(config.closePlayerAdSelector, 'click') || handled;
+            handled = interactWithElement(config.IPreferAdsSelector, 'click') || handled;
+
+            return handled;
         } catch (error) {
             console.error('Error while handling ads or buttons:', error);
         }
