@@ -1,8 +1,14 @@
 
 ---
-# Outlook Smart Email Filter
+# Outlook Smart Email Filter Manager
 
 Enhance your Outlook Web App experience with quick email filter management and additional quality-of-life improvements.
+
+## Supported Outlook Sites
+
+- Outlook on the web (`outlook.office.com`)
+- Outlook.com (`outlook.live.com`)
+- Microsoft 365 Outlook (`outlook.cloud.microsoft`)
 
 ## Features
 
@@ -10,7 +16,10 @@ Enhance your Outlook Web App experience with quick email filter management and a
 - Quick filter selection popup
 - Instant filter application
 - Persistent filter preferences
-- Modern interface design
+- Automatic application when the inbox loads or the route changes
+- Retry handling while Outlook loads its filter controls
+- Light and dark theme support
+- Modern popup with status feedback
 
 ### 🔄 Account Management
 - Quick account switching with Alt+S
@@ -21,6 +30,7 @@ Enhance your Outlook Web App experience with quick email filter management and a
 - Automatic ad removal
 - Continuous ad blocking
 - Clean interface maintenance
+- Removes matching ad elements as Outlook updates the page
 
 ### ⚡ Quick Access
 - F2 hotkey for filter menu
@@ -49,6 +59,10 @@ Enhance your Outlook Web App experience with quick email filter management and a
 
 ## Version History
 
+### v0.0.4
+- Current userscript version
+- Includes filter selection, keyboard navigation, account switching, and ad cleanup
+
 ### v0.0.3
 - Added account switching functionality
 - Implemented automatic ad removal
@@ -71,7 +85,7 @@ Enhance your Outlook Web App experience with quick email filter management and a
 
 - **Author**: JJJ
 - **License**: [MIT](https://choosealicense.com/licenses/mit/)
-- **Version**: 0.0.3
+- **Version**: 0.0.4
 ---
 
 <div align="center">
