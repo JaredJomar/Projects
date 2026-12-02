@@ -10,10 +10,19 @@
     <main id="list-panel" class="panel">
       <section id="panel-drawer" class="panel__drawer" aria-label="Site controls" hidden>
         <button id="panel-resize-handle" class="panel__resize-handle" type="button" aria-label="Resize sidebar"></button>
-        <div class="panel__drawer-actions">
-          <button id="pin-sidebar" class="panel__icon-button" type="button" aria-pressed="false">Pin</button>
-          <button id="close-sidebar" class="panel__icon-button" type="button">Close</button>
-        </div>
+        <header class="panel__header">
+          <div class="panel__brand">
+            <span class="panel__brand-mark" aria-hidden="true">SD</span>
+            <div>
+              <h1>SideDock</h1>
+              <p>Saved sites for your side panel</p>
+            </div>
+          </div>
+          <div class="panel__drawer-actions">
+            <button id="pin-sidebar" class="panel__icon-button" type="button" aria-pressed="false">Pin</button>
+            <button id="close-sidebar" class="panel__icon-button" type="button">Close</button>
+          </div>
+        </header>
 
         <section class="settings-section" aria-labelledby="settings-title">
           <h2 id="settings-title">Display preference</h2>
@@ -64,6 +73,8 @@
     <script src="./siteStore.js"></script>
     <script src="./navigationStrategy.js"></script>
     <script src="./fallbackPanel.js"></script>
+    <script src="./panelSiteList.js"></script>
+    <script src="./panelDrawer.js"></script>
     <script src="./panel.js"></script>
   </body>
 </html>
