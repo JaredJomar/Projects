@@ -1,11 +1,12 @@
 import subprocess
 import re
 import os
-import glob
 import signal
 import psutil
 import shutil
 import sys
+import json
+from yt_dlp.utils import sanitize_filename
 from PyQt5.QtCore import QThread, pyqtSignal
 
 
@@ -13,6 +14,7 @@ class DownloadThread(QThread):
     download_progress = pyqtSignal(int)
     download_output = pyqtSignal(str)
     download_complete = pyqtSignal()
+    download_summary = pyqtSignal(int, int, int)
     download_location_complete = pyqtSignal(str)
 
     def __init__(self, urls, output_folder, ffmpeg_path, yt_dlp_path, download_type, resolution, custom_title="", browser_cookies="None", youtube_api_key=""):
@@ -39,6 +41,18 @@ class DownloadThread(QThread):
         # Track success across URLs to decide whether to emit completion
         self._any_success = False
         self.last_command_succeeded = False
+        self._next_number = 1
+        self._completed_ids = set()
+        self._existing_ids = set()
+        self.downloaded_count = 0
+        self.skipped_count = 0
+        self.failed_count = 0
+
+    @property
+    def archive_path(self):
+        # Separate audio/video histories so downloading one does not block the other.
+        kind = 'audio' if self.download_type == 'audio' else 'video'
+        return os.path.join(self._normalized_output_folder, f'.download-archive-{kind}.txt')
 
     def run(self):
         for url in self.urls:
@@ -54,17 +68,22 @@ class DownloadThread(QThread):
                     # Fallback to normal handling on any API failure
                     self.download_output.emit(f"⚠️ Playlist API fallback: {str(e)}")
 
-            command = self.construct_command(url)
-            self.execute_command(command, url=url)
-            # Record whether this URL succeeded
-            if getattr(self, 'last_command_succeeded', False):
-                self._any_success = True
+            if not url.strip():
+                continue
+            try:
+                self.process_media_items(self.fetch_media_items(url.strip()))
+            except Exception as e:
+                self.failed_count += 1
+                self.download_output.emit(f"❌ Could not inspect URL: {e}")
 
-        if self.running and self._any_success:
+        if not self.running:
+            return
+        self.download_summary.emit(self.downloaded_count, self.skipped_count, self.failed_count)
+        if self._any_success and not self.failed_count:
             # Emit final progress update to ensure progress bar reaches 100% only on success
             self.download_progress.emit(100)
             self.download_complete.emit()
-        elif self.running and not self._any_success:
+        elif not self._any_success:
             # Inform user and avoid signaling completion when nothing was downloaded
             self.download_output.emit("❌ No downloadable media found or all URLs failed.")
 
@@ -222,30 +241,27 @@ class DownloadThread(QThread):
         items.sort(key=sort_key)
         return items
 
-    def normalize_title_for_compare(self, name: str) -> str:
+    def normalize_title_for_compare(self, name: str, filename=False) -> str:
         base = name or ''
-        # Remove extension if present
-        base = re.sub(r'\.[A-Za-z0-9]{1,5}$', '', base)
-        # Remove leading numeric enumeration like "001 - ", "12_", "3) "
-        base = re.sub(r'^\s*\d+\s*[-_.)]\s*', '', base)
-        # Remove trailing resolution markers like _1080p or _640x360
-        base = re.sub(r'_[0-9]{3,4}p$', '', base, flags=re.IGNORECASE)
-        base = re.sub(r'_\d{2,4}x\d{2,4}$', '', base, flags=re.IGNORECASE)
-        # Remove non-ASCII characters (emojis, accents, etc.)
-        base = re.sub(r'[^\x00-\x7F]+', '', base)
-        # Sanitize and mimic --restrict-filenames basic effects
-        base = self.sanitize_path(base)
-        base = re.sub(r'\s+', '_', base)  # spaces to underscores
+        if filename:
+            base = os.path.splitext(base)[0]
+            # Strip only the numbering and resolution added by the app.
+            base = re.sub(r'^\s*\d+\s*[-_.)]\s*', '', base)
+            base = re.sub(r'_(?:[0-9]{3,4}p|\d{2,4}x\d{2,4}|NA)$', '', base, flags=re.IGNORECASE)
+        # Use the same transliteration and punctuation rules as --restrict-filenames.
+        base = sanitize_filename(base, restricted=True)
         # Lowercase for stable comparison
         return base.strip().lower()
 
     def collect_existing_titles(self):
-        exts = ('.mp4', '.mkv', '.webm', '.mp3', '.m4a', '.wav', '.mov', '.flv')
+        audio_exts = ('.mp3', '.m4a', '.wav', '.ogg', '.opus', '.flac', '.aac')
+        video_exts = ('.mp4', '.mkv', '.webm', '.mov', '.flv', '.avi')
         existing = []
         max_num = 0
+        self._existing_ids = set()
         try:
             for fn in os.listdir(self._normalized_output_folder):
-                if not fn.lower().endswith(exts):
+                if not fn.lower().endswith(audio_exts + video_exts):
                     continue
                 # Track max leading number if present
                 m = re.match(r'\s*(\d+)\s*[-_.)]', fn)
@@ -255,12 +271,31 @@ class DownloadThread(QThread):
                     except ValueError:
                         pass
                 # Compare against just the base name without extension
-                base = os.path.splitext(fn)[0]
-                existing.append(self.normalize_title_for_compare(base))
+                matching_exts = audio_exts if self.download_type == 'audio' else video_exts
+                if not fn.lower().endswith(matching_exts):
+                    continue
+                metadata_path = os.path.join(
+                    self._normalized_output_folder, os.path.splitext(fn)[0] + '.info.json')
+                try:
+                    with open(metadata_path, encoding='utf-8') as metadata_file:
+                        identity = self._media_identity(json.load(metadata_file))
+                    if identity:
+                        self._existing_ids.add(identity)
+                        continue
+                except (OSError, ValueError, TypeError, AttributeError):
+                    # Older downloads without metadata can still be recognized by title.
+                    pass
+                existing.append(self.normalize_title_for_compare(fn, filename=True))
         except Exception as e:
             self.download_output.emit(f"⚠️ Error scanning existing files: {e}")
             pass
         return set(existing), max_num
+
+    @staticmethod
+    def _media_identity(item):
+        extractor = item.get('extractor_key') or item.get('ie_key') or item.get('extractor', '')
+        video_id = item.get('id', '')
+        return f'{extractor.lower()} {video_id}' if extractor and video_id else ''
 
     def _title_exists(self, candidate_norm: str, existing_norms: set) -> bool:
         """Exact match check."""
@@ -278,83 +313,79 @@ class DownloadThread(QThread):
             self.download_output.emit('⚠️ Playlist is empty')
             return
 
-        # items are already ordered by upload date older -> newest
+        self.process_media_items([
+            dict(item, id=item['videoId'], extractor_key='Youtube',
+                 webpage_url=f"https://www.youtube.com/watch?v={item['videoId']}")
+            for item in items
+        ])
+
+    def fetch_media_items(self, url):
+        """Inspect individual links and playlists without downloading media."""
+        if not url.startswith(('http://', 'https://', 'ftp://')):
+            url = f'https://{url}'
+        command = [self._normalized_yt_dlp_path, '--flat-playlist',
+                   '--dump-single-json', '--skip-download', '--no-warnings', url]
+        if self.browser_cookies != 'None' and not self.cookies_failed:
+            command.extend(['--cookies-from-browser', self.browser_cookies.lower()])
+        from .helpers import get_subprocess_no_window_kwargs
+        data = json.loads(subprocess.check_output(
+            command, encoding='utf-8', timeout=60,
+            **get_subprocess_no_window_kwargs()))
+        entries = data.get('entries')
+        return [entry for entry in entries if entry] if entries is not None else [data]
+
+    def process_media_items(self, items):
+        """Share duplicate detection and numbering across every input route."""
         existing_titles, max_enum = self.collect_existing_titles()
-        self.download_output.emit(f"📂 Found {len(existing_titles)} existing videos, max number: {max_enum}")
-        
-        # Check if the folder is up to date by comparing the last existing video with the last playlist item
-        if max_enum > 0 and items:
-            last_item_title = self.normalize_title_for_compare(items[-1].get('title', ''))
-            try:
-                exts = ('.mp4', '.mkv', '.webm', '.mp3', '.m4a', '.wav', '.mov', '.flv')
-                for fn in os.listdir(self._normalized_output_folder):
-                    if fn.lower().endswith(exts):
-                        m = re.match(r'\s*(\d+)\s*[-_.)]', fn)
-                        if m and int(m.group(1)) == max_enum:
-                            last_existing_title = self.normalize_title_for_compare(os.path.splitext(fn)[0])
-                            if last_existing_title == last_item_title:
-                                self.download_output.emit('✅ Folder is up to date, no new videos to download')
-                                self._any_success = True  # Mark as success since no download needed
-                                return
-                            break
-            except Exception as e:
-                self.download_output.emit(f"⚠️ Error checking if up to date: {e}")
-        
-        pad = max(3, len(str(total)))
-
-        # Build list to download skipping existing by title (ignoring numbers)
-        to_download = []
-        for i, it in enumerate(items, start=1):
-            title_norm = self.normalize_title_for_compare(it.get('title', ''))
-            if self._title_exists(title_norm, existing_titles):
-                continue
-            # Next enumeration continues from max existing number
-            enum_num = max_enum + len(to_download) + 1
-            to_download.append((enum_num, it))
-
-        if not to_download:
-            self.download_output.emit('✅ No new videos to download')
-            self._any_success = True  # Mark as success since no download needed
-            return
-
-        # Download each video with enumerated filename
-        any_success = False
-        for enum_num, it in to_download:
+        self._next_number = max(self._next_number, max_enum + 1)
+        archived = self._completed_ids | self._existing_ids
+        if os.path.isfile(self.archive_path):
+            with open(self.archive_path, encoding='utf-8') as archive:
+                archived.update(line.strip() for line in archive)
+        pad = max(3, len(str(self._next_number + len(items))))
+        for item in items:
             if not self.running:
                 return
-            vid = it['videoId']
-            video_url = f"https://www.youtube.com/watch?v={vid}"
-            # Build base command then replace output template
+            video_id = item.get('id', '')
+            identity = self._media_identity(item)
+            title = item.get('title', '')
+            title_norm = self.normalize_title_for_compare(title)
+            if (identity and identity in archived) or (title_norm and title_norm in existing_titles):
+                self.download_output.emit(f'⏭️ Already downloaded: {title or video_id}')
+                self._any_success = True
+                self.skipped_count += 1
+                continue
+            video_url = item.get('webpage_url') or item.get('url')
+            if not video_url or not video_url.startswith(('http://', 'https://', 'ftp://')):
+                self.failed_count += 1
+                self.download_output.emit(f'❌ Missing media URL for {video_id}')
+                continue
             command = self.construct_command(video_url)
-            # Create per-item output template
-            num_str = str(enum_num).zfill(pad)
-            if self.download_type == "audio":
-                item_template = f"{self._normalized_output_folder}\\{num_str} - %(title)s.%(ext)s"
-            else:
-                item_template = f"{self._normalized_output_folder}\\{num_str} - %(title)s_%(resolution)s.%(ext)s"
-            # Replace the -o template in command
-            try:
-                o_idx = command.index('-o')
-                command[o_idx + 1] = item_template
-            except ValueError:
-                # If not found, append
-                command.extend(['-o', item_template])
-
-            self.download_output.emit(f"⬇️ {num_str} - {it.get('title','(untitled)')}")
+            num_str = str(self._next_number).zfill(pad)
+            title_template = self.sanitize_path(self.custom_title).replace('%', '%%') if self.custom_title else '%(title)s'
+            suffix = '' if self.download_type == 'audio' else '_%(resolution)s'
+            command[command.index('-o') + 1] = os.path.join(
+                self._normalized_output_folder,
+                f'{num_str} - {title_template}{suffix}.%(ext)s')
+            # Each item is handled individually, including watch URLs with a list parameter.
+            command.append('--no-playlist')
+            self.download_output.emit(f'⬇️ {num_str} - {title or video_id}')
+            self.last_command_succeeded = False
             self.execute_command(command, url=video_url)
             if self.last_command_succeeded:
-                any_success = True
-
-        if any_success:
-            self._any_success = True
+                self._any_success = True
+                self.downloaded_count += 1
+                self._next_number += 1
+                if identity:
+                    archived.add(identity)
+                    self._completed_ids.add(identity)
+            elif self.running:
+                self.failed_count += 1
 
     def construct_command(self, url, force_cookies=False, skip_cookies=False):
         if not url.startswith(('http://', 'https://', 'ftp://')):
             url = f'https://{url}'
         output_path = self._normalized_output_folder
-        
-        # Clean up any temporary files from previous downloads
-        self.cleanup_temp_files(output_path)
         
         # Create sanitized custom title for the output template
         safe_title = self.custom_title
@@ -372,6 +403,7 @@ class DownloadThread(QThread):
             "--no-cache-dir",                # Don't cache downloaded data (saves disk space)
             "--no-check-certificates",       # Skip SSL certificate verification for problematic sites
             "--add-metadata",                # Embed metadata into downloaded files
+            "--write-info-json",             # Keep video IDs alongside files for reliable duplicate checks
             "-o", output_template,           # Set output filename template
             "--ffmpeg-location", self._normalized_ffmpeg_path,  # Path to ffmpeg for video processing
             "--concurrent-fragments", "5",   # Download 5 video fragments simultaneously (faster downloads)
@@ -379,6 +411,7 @@ class DownloadThread(QThread):
             "--progress",                    # Show download progress information
             "--restrict-filenames",          # Replace problematic characters in filenames
             "--no-continue",                 # Don't resume partially downloaded files (prevents HTTP 416 errors)
+            "--download-archive", self.archive_path,
             "--no-overwrites",               # Do not overwrite files that already exist; skip them
             "--ignore-errors",               # Continue downloading other videos if one fails
             "--retries", "10",               # Retry failed downloads up to 10 times
@@ -486,9 +519,17 @@ class DownloadThread(QThread):
             dst_cmd[d_idx + 1] = src_tpl
         except ValueError:
             dst_cmd.extend(['-o', src_tpl])
+        if '--no-playlist' in src_cmd and '--no-playlist' not in dst_cmd:
+            dst_cmd.append('--no-playlist')
         return dst_cmd
 
-    def execute_command(self, command, url=None, retry_with_cookies=False, attempted_no_cookies=False, fallback_stage=0):
+    def execute_command(self, command, url=None, retry_with_cookies=False, attempted_no_cookies=False, fallback_stage=0, retry_count=0):
+        self.last_command_succeeded = False
+        if not self.running:
+            return
+        if retry_count >= 4:
+            self.download_output.emit('❌ Retry limit reached for this video.')
+            return
         try:
             # Set encoding for the subprocess to handle non-ASCII characters
             if os.name == 'nt':  # Windows
@@ -542,7 +583,7 @@ class DownloadThread(QThread):
                             except ValueError:
                                 pass
                             fresh_command.extend(["--extractor-args", "youtube:player_client=default,-ios,-android"])
-                            self.execute_command(fresh_command, url=url, retry_with_cookies=False, attempted_no_cookies=True, fallback_stage=1)
+                            self.execute_command(fresh_command, url=url, retry_with_cookies=False, attempted_no_cookies=True, fallback_stage=1, retry_count=retry_count + 1)
                             return
                         else:  # fallback_stage == 1
                             self.download_output.emit('⚠️ YouTube restriction: Retrying with TV client (no cookies)…')
@@ -555,7 +596,7 @@ class DownloadThread(QThread):
                             except ValueError:
                                 pass
                             fresh_command.extend(["--extractor-args", "youtube:player_client=tv,tv_embedded"])
-                            self.execute_command(fresh_command, url=url, retry_with_cookies=False, attempted_no_cookies=True, fallback_stage=2)
+                            self.execute_command(fresh_command, url=url, retry_with_cookies=False, attempted_no_cookies=True, fallback_stage=2, retry_count=retry_count + 1)
                             return
                 # (secondary retries handled by fallback_stage above)
 
@@ -572,7 +613,7 @@ class DownloadThread(QThread):
                         fresh_command = self._preserve_output_template(command, fresh_command)
                         # Restart with fresh command
                         self.download_output.emit("🔄 Restarting download with fresh connection...")
-                        self.execute_command(fresh_command, url=url, retry_with_cookies=retry_with_cookies)
+                        self.execute_command(fresh_command, url=url, retry_with_cookies=retry_with_cookies, retry_count=retry_count + 1)
                         return
                 
                 # Error detection for file not found errors
@@ -598,7 +639,7 @@ class DownloadThread(QThread):
                         modified_command.append("--no-live-from-start")
                         # Restart with modified command
                         self.download_output.emit("🔄 Restarting download from current position...")
-                        self.execute_command(modified_command, url=url, retry_with_cookies=retry_with_cookies)
+                        self.execute_command(modified_command, url=url, retry_with_cookies=retry_with_cookies, retry_count=retry_count + 1)
                         return
                 
                 # Filter and format different types of messages
@@ -671,7 +712,8 @@ class DownloadThread(QThread):
             if error_detected and not retry_with_cookies and self.browser_cookies != "None":
                 self.download_output.emit("🔄 Retrying with browser cookies due to authentication error...")
                 retry_command = self.construct_command(url, force_cookies=True)
-                self.execute_command(retry_command, url=url, retry_with_cookies=True)
+                retry_command = self._preserve_output_template(command, retry_command)
+                self.execute_command(retry_command, url=url, retry_with_cookies=True, retry_count=retry_count + 1)
         
         except Exception as e:
             self.download_output.emit(f"❌ Error: {str(e)}")
@@ -734,8 +776,6 @@ class DownloadThread(QThread):
                     pass
                     
                 self.download_output.emit("✅ Download process terminated")
-                # Emit download complete signal even when terminated to ensure UI cleanup
-                self.download_complete.emit()
                     
             except (psutil.NoSuchProcess, Exception) as e:
                 self.download_output.emit(f"❌ Error stopping process: {str(e)}")
@@ -749,20 +789,6 @@ class DownloadThread(QThread):
                 return False  # Timeout expired
             time.sleep(0.1)
         return True  # Process terminated
-
-    def cleanup_temp_files(self, directory):
-        """Clean up temporary files that might cause issues with new downloads"""
-        try:
-            # Look for temporary files (*.part, *.temp, etc.) that might interfere
-            for pattern in ["*.part", "*.temp", "*.tmp"]:
-                pattern_path = os.path.join(directory, pattern)
-                for file in glob.glob(pattern_path):
-                    try:
-                        os.remove(file)
-                    except (PermissionError, OSError):
-                        pass  # Ignore errors if we can't delete a file
-        except Exception:
-            pass  # Silently fail if cleanup encounters issues
 
     def pause(self):
         """Pause the download by suspending the process"""
