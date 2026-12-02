@@ -107,7 +107,10 @@ A PyQt5-based application for downloading videos, audio, and live streams from v
 2. Click Browse next to URL field or paste directly.
 3. Configure other options.
 4. Click Download.
-5. Playlist videos are auto-numbered (01_, 02_, …) oldest to newest.
+5. Playlists and individual links share sequential numbering (`001 -`, `002 -`, …), continuing after the highest number in the destination folder. With a YouTube API key, playlists are ordered oldest to newest; otherwise, playlist order is preserved.
+6. Existing files are matched by title, ignoring numbering and resolution. New downloads are also tracked by video ID in `.download-archive-video.txt` or `.download-archive-audio.txt` in the destination folder, so later title changes do not trigger another download. Keep these history files alongside your downloads.
+7. New downloads include an `.info.json` file containing the video ID. Keep it alongside the media file to distinguish different videos with the same title. Older files without this metadata still use title matching.
+8. Only one download batch can run at a time. The final summary lists downloaded, skipped, and failed items. Failed batches keep the input available for retrying.
 
 ### 🔴 Live Stream & Twitch Content
 1. Paste live stream URL or Twitch video/clip URL

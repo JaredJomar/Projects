@@ -289,6 +289,9 @@ class MainWindow(QMainWindow):
                 self.reset_download_state()
 
     def start_download(self):
+        if getattr(self, 'download_thread', None) and self.download_thread.isRunning():
+            self.progress_text.append('⚠️ A download is already running.')
+            return
         self.live_label.hide()
         url = self.url_input.text().strip()  # Ensure URL is stripped of whitespace
         if not url:
@@ -349,8 +352,10 @@ class MainWindow(QMainWindow):
         self.download_thread.download_progress.connect(self.update_progress)
         self.download_thread.download_output.connect(self.update_progress_text)
         self.download_thread.download_complete.connect(self.download_complete)
+        self.download_thread.download_summary.connect(self.show_download_summary)
         self.download_thread.download_location_complete.connect(self.show_download_location)
         self.download_thread.finished.connect(self.on_download_thread_finished)  # Handle any thread finish
+        self.download_button.setEnabled(False)
         self.download_thread.start()
 
         # Enable pause button when download starts
@@ -381,6 +386,13 @@ class MainWindow(QMainWindow):
             self.progress_bar.setFormat("Recording... %p%")
         else:
             self.live_label.hide()
+
+    def show_download_summary(self, downloaded, skipped, failed):
+        self.progress_text.append(
+            f'📋 Downloaded: {downloaded} | Skipped: {skipped} | Failed: {failed}')
+        if failed:
+            self.done_label.hide()
+            self.progress_bar.setFormat('Finished with errors')
 
     def download_complete(self):
         self.done_label.show()
@@ -506,7 +518,8 @@ class MainWindow(QMainWindow):
     def on_download_thread_finished(self):
         """Handle when download thread finishes for any reason"""
         # Ensure the URL is cleared when thread finishes
-        if self.url_input.text().strip():  # Only clear if there's actually a URL
+        if (self.download_thread and not self.download_thread.failed_count
+                and self.download_thread.running and self.url_input.text().strip()):
             self.url_input.clear()
             self.title_input.clear()
         
