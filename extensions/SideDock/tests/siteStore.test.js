@@ -46,6 +46,57 @@ describe("siteStore", () => {
     });
   });
 
+  test("serializes concurrent site and panel UI mutations", async () => {
+    let releaseFirstWrite;
+    let firstWriteStarted;
+    const firstWriteGate = new Promise((resolve) => {
+      releaseFirstWrite = resolve;
+    });
+    const firstWriteStartedGate = new Promise((resolve) => {
+      firstWriteStarted = resolve;
+    });
+    const originalSet = chromeMock.storage.local.set.getMockImplementation();
+
+    chromeMock.storage.local.set.mockImplementationOnce(async (items) => {
+      firstWriteStarted();
+      await firstWriteGate;
+      Object.assign(chromeMock.__storageState, items);
+    });
+
+    const addPromise = addSite({ url: "queued.example", title: "Queued" });
+    await firstWriteStartedGate;
+    const panelUiPromise = updatePanelUiSettings({ selectedSiteId: "site-selected" });
+
+    expect(chromeMock.storage.local.get).toHaveBeenCalledTimes(1);
+    releaseFirstWrite();
+    await Promise.all([addPromise, panelUiPromise]);
+
+    expect(await listSites()).toHaveLength(1);
+    expect(await readPanelUiSettings()).toMatchObject({ selectedSiteId: "site-selected" });
+    expect(chromeMock.storage.local.set).toHaveBeenCalledTimes(2);
+    chromeMock.storage.local.set.mockImplementation(originalSet);
+  });
+
+  test("continues queued mutations after a storage write rejects", async () => {
+    let releaseFirstWrite;
+    const firstWriteGate = new Promise((resolve) => {
+      releaseFirstWrite = resolve;
+    });
+
+    chromeMock.storage.local.set.mockImplementationOnce(async () => {
+      await firstWriteGate;
+      throw new Error("first write failed");
+    });
+
+    const failedMutation = addSite({ url: "failed.example", title: "Failed" });
+    const queuedMutation = addSite({ url: "recovered.example", title: "Recovered" });
+    releaseFirstWrite();
+
+    await expect(failedMutation).rejects.toThrow("first write failed");
+    await expect(queuedMutation).resolves.toMatchObject({ url: "https://recovered.example" });
+    expect((await listSites()).map((site) => site.url)).toEqual(["https://recovered.example"]);
+  });
+
   test("removes a persisted site", async () => {
     const addedSite = await addSite({ url: "example.com", title: "Example" });
 
