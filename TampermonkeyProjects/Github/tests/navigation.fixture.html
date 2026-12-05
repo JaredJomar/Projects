@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="user-login" content="fixture-user">
+<title>GitHub Nav Enhancements fixture</title>
+<style>
+  body { font: 16px system-ui; margin: 24px; }
+  nav { display: flex; align-items: center; padding: 8px; }
+</style>
+<body>
+<script src="../GitHubNavEnhancements.js"></script>
+<script>
+  const group = '#gh-nav-enhancements-container';
+  const links = ['home', 'explorer', 'dashboard', 'repo', 'stars'];
+  const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+  let nativeClicks = 0;
+
+  function toolbar(label) {
+    const nav = document.createElement('nav');
+    nav.setAttribute('aria-label', 'Breadcrumbs');
+    const button = document.createElement('button');
+    button.textContent = label;
+    button.onclick = () => nativeClicks++;
+    nav.append(button);
+    return nav;
+  }
+
+  function assert(condition, message) {
+    if (!condition) throw new Error(message);
+  }
+
+  function check(owner, step) {
+    assert(document.querySelectorAll(group).length === 1, step + ': expected one shortcut group');
+    assert(owner.querySelector(group), step + ': newest toolbar did not receive the shortcuts');
+    for (const name of links) {
+      assert(owner.querySelectorAll(group + ' #gh-nav-' + name + '-button').length === 1,
+        step + ': expected one ' + name + ' shortcut');
+    }
+    assert(owner.querySelector('#gh-nav-home-button').href === 'https://github.com/fixture-user',
+      step + ': profile link changed');
+  }
+
+  async function run() {
+    const first = toolbar('Original native control');
+    const native = first.firstElementChild;
+    document.body.append(first);
+    await settle();
+    check(first, 'initial render');
+
+    const second = toolbar('Turbo native control');
+    document.body.prepend(second);
+    document.dispatchEvent(new Event('turbo:render'));
+    document.dispatchEvent(new Event('turbo:load'));
+    await settle();
+    check(second, 'overlapping Turbo toolbars');
+    assert(first.firstElementChild === native && !first.querySelector(group), 'old toolbar changed');
+    native.click();
+    assert(nativeClicks === 1, 'original native handler lost');
+
+    const transient = toolbar('Transient native control');
+    document.body.prepend(transient);
+    await settle();
+    check(transient, 'third overlapping toolbar');
+    transient.remove();
+    await settle();
+    check(second, 'newest remaining toolbar');
+
+    first.remove();
+    await settle();
+    check(second, 'old toolbar detached');
+
+    const third = toolbar('Replacement native control');
+    second.replaceWith(third);
+    await settle();
+    check(third, 'toolbar replacement without a Turbo event');
+    assert(!second.querySelector(group), 'detached toolbar kept stale shortcuts');
+
+    const cached = third.cloneNode(true);
+    third.remove();
+    await settle();
+    assert(!document.querySelector(group) && !third.querySelector(group), 'shortcuts left without a toolbar');
+
+    const nextBody = document.createElement('body');
+    const final = toolbar('Final native control');
+    const partialGroup = cached.querySelector(group).cloneNode(true);
+    partialGroup.querySelector('#gh-nav-stars-button').remove();
+    final.append(partialGroup);
+    nextBody.append(cached, final);
+    document.body.replaceWith(nextBody);
+    await settle();
+    check(final, 'Turbo body replacement with cached shortcuts');
+    final.querySelector('button').click();
+    assert(nativeClicks === 2, 'replacement native handler lost');
+    assert(document.querySelectorAll('#gh-nav-enhancements-style').length === 1, 'duplicate styles');
+  }
+
+  run().then(() => report('pass', 'PASS: toolbar lifecycle and native controls'),
+    error => report('fail', 'FAIL: ' + error.message));
+
+  function report(result, message) {
+    const output = document.createElement('output');
+    output.id = 'result';
+    output.dataset.result = result;
+    output.textContent = message;
+    document.body.append(output);
+  }
+</script>
+</body>
+</html>

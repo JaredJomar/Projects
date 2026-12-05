@@ -21,10 +21,14 @@ Adds a compact set of Home, Explorer, Dashboard, Repositories, and Stars shortcu
 ### 🛡️ Smart Detection
 - Detects the current logged-in username from the user menu header or meta tag fallback
 - Always targets the active account instead of just the current profile URL
-- Keeps buttons present as the page updates via DOM observation
+- Keeps one set of shortcuts in the latest connected breadcrumb toolbar during Turbo navigation
 - Works without external dependencies or additional setup
 
 ## Version History
+
+### v0.0.4
+- Move the shortcuts to the newest breadcrumb toolbar when GitHub swaps its navigation
+- Remove stale shortcut groups without touching GitHub's native breadcrumb controls
 
 ### v0.0.3
 - Added the Dashboard button to the breadcrumb shortcuts
@@ -52,10 +56,14 @@ Adds a compact set of Home, Explorer, Dashboard, Repositories, and Stars shortcu
 - **Username Detection**: User header title → meta tag fallback
 - **Dependencies**: None (vanilla JavaScript)
 
+## Regression fixture
+
+Open [tests/navigation.fixture.html](tests/navigation.fixture.html) in a browser. It checks overlapping Turbo toolbars, toolbar and body replacement, cached shortcut markup, and native button handlers.
+
 ---
 
 <div align="center">
 <img src="https://www.google.com/s2/favicons?sz=64&domain=github.com" alt="GitHub Icon">
 
-**Current Version: 0.0.3**
+**Current Version: 0.0.4**
 </div>
