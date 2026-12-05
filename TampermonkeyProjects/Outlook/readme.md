@@ -59,8 +59,12 @@ Enhance your Outlook Web App experience with quick email filter management and a
 
 ## Version History
 
+### v0.0.5
+- Keep only the latest filter attempt and cancel pending work when changing mailboxes or replacing the filter popup.
+- Apply filters only when Outlook explicitly links the filter menu to its button. If Outlook exposes no link, the script leaves the menu untouched.
+- After navigation during a menu opening, wait for the outgoing menu to clear. If Outlook never exposes that menu, reload the mailbox to resume script filtering.
+
 ### v0.0.4
-- Current userscript version
 - Includes filter selection, keyboard navigation, account switching, and ad cleanup
 
 ### v0.0.3
@@ -85,7 +89,13 @@ Enhance your Outlook Web App experience with quick email filter management and a
 
 - **Author**: JJJ
 - **License**: [MIT](https://choosealicense.com/licenses/mit/)
-- **Version**: 0.0.4
+- **Version**: 0.0.5
+
+### Local regression test
+
+Run `node TampermonkeyProjects/Outlook/tests/serve-fixture.mjs` from the repository root and open the printed loopback URL in Chromium. The fixture runs against a simulated mailbox under Trusted Types and reports PASS or FAIL on the page. It does not connect to Outlook.
+
+With Playwright and its Chromium installed, run `node --test TampermonkeyProjects/Outlook/tests/mailbox.test.mjs` to assert the same results. Set `PLAYWRIGHT_MODULE` to the module path if using a global installation.
 ---
 
 <div align="center">
