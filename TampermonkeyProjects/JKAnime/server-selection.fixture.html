@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>JKAnime server selection fixture</title>
+<h1>Episode server controls</h1>
+<p>Press F2 to change the preferred server. Reload to revisit the same episode.</p>
+<div id="collapseServers"></div>
+<p><button id="replace">Replace server controls</button></p>
+<p>Selected server: <output id="selected">None</output></p>
+<p>Selections across reloads: <output id="history"></output></p>
+<script>
+    const mode = new URLSearchParams(location.search).get('mode');
+    const list = document.querySelector('#collapseServers');
+    const historyKey = 'fixture_clicks:' + location.pathname + ':' + mode;
+    const historyOutput = document.querySelector('#history');
+    historyOutput.textContent = sessionStorage.getItem(historyKey) || '';
+
+    function render(names) {
+        list.replaceChildren(...names.map(name => {
+            const button = document.createElement('button');
+            button.className = 'servers';
+            button.textContent = name;
+            button.addEventListener('click', () => {
+                document.querySelector('#selected').textContent = name;
+                historyOutput.textContent += (historyOutput.textContent ? ', ' : '') + name;
+                sessionStorage.setItem(historyKey, historyOutput.textContent);
+            });
+            return button;
+        }));
+    }
+
+    if (mode === 'disabled') {
+        const disabled = document.createElement('button');
+        disabled.className = 'servers';
+        disabled.setAttribute('aria-disabled', 'true');
+        disabled.textContent = 'Unavailable';
+        disabled.addEventListener('click', () => render(['Mega']));
+        list.append(disabled);
+    } else {
+        render(mode === 'missing' ? ['Unlisted'] : ['Unlisted', 'Mega']);
+    }
+    document.querySelector('#replace').addEventListener('click', () => render(['Unlisted', 'Mega', 'VOE']));
+</script>
+<script src="/JKAnimeAutoServerSelector.js"></script>
+</html>
