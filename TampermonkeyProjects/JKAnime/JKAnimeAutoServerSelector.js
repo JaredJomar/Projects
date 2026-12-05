@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         JKAnime Auto Server Selector
 // @namespace    http://tampermonkey.net/
-// @version      0.0.1
+// @version      0.0.2
 // @description  Auto-click 'Accept and Continue' inside iframe, auto-select server, F2 settings
 // @author       JJJ
 // @match        https://jkanime.net/*/*/*
@@ -21,6 +21,8 @@
         'Mp4upload', 'Streamtape', 'Doodstream'
     ];
     const DEFAULT_SERVER = 'Mega';
+    const SERVER_WAIT_MS = 5000;
+    const SERVER_SELECTOR = '#collapseServers .servers';
 
     function getPreferredServer() {
         const saved = localStorage.getItem(STORAGE_KEY);
@@ -139,7 +141,6 @@
             if (!SERVERS.includes(select.value)) return;
             localStorage.setItem(STORAGE_KEY, select.value);
             removeModal();
-            window.location.reload();
         });
         close.addEventListener('click', removeModal);
         modal.addEventListener('click', event => {
@@ -163,36 +164,53 @@
         });
     }
 
-    function getServerButtons() {
-        return [...document.querySelectorAll('#collapseServers .servers')]
-            .filter(button => button instanceof HTMLElement);
-    }
-
-    function selectPreferredServer() {
-        const preferred = getPreferredServer().toLowerCase();
-        const target = getServerButtons().find(button =>
-            button.textContent.trim().toLowerCase() === preferred
-        );
-
-        if (!target || target.dataset.jkSelected === 'true') return false;
-
-        target.dataset.jkSelected = 'true';
-        dispatchClick(target);
-        console.log(`[JKAnime] Auto-selected: ${getPreferredServer()}`);
-        return true;
-    }
-
     function startMainPageAutomation() {
         setupSettingsShortcut();
-        selectPreferredServer();
+        const episodeKey = 'jk_server_selection_done:' + window.location.pathname.replace(/\/+$/, '');
+        if (sessionStorage.getItem(episodeKey)) return;
 
-        const observer = new MutationObserver(selectPreferredServer);
-        const observe = () => {
-            if (document.body) observer.observe(document.body, { childList: true, subtree: true });
-        };
+        function stop() {
+            observer.disconnect();
+            window.clearTimeout(timeout);
+            document.removeEventListener('click', onManualSelection, true);
+            sessionStorage.setItem(episodeKey, '1');
+        }
 
-        if (document.body) observe();
-        else document.addEventListener('DOMContentLoaded', observe, { once: true });
+        function onManualSelection(event) {
+            if (event.isTrusted && isAvailable(event.target?.closest?.(SERVER_SELECTOR))) stop();
+        }
+
+        function isAvailable(button) {
+            return button instanceof HTMLElement &&
+                !button.matches(':disabled, [disabled], .disabled, [aria-disabled="true"]');
+        }
+
+        function selectServer(allowFallback) {
+            const buttons = [...document.querySelectorAll(SERVER_SELECTOR)].filter(isAvailable);
+            const find = name => buttons.find(button =>
+                button.textContent.trim().toLowerCase() === name.toLowerCase()
+            );
+            const target = find(getPreferredServer()) || (allowFallback && find(DEFAULT_SERVER));
+            if (!target && !allowFallback) return;
+
+            // Record the decision before dispatch: the site can replace controls or navigate on click.
+            stop();
+            if (target) {
+                dispatchClick(target);
+                console.log(`[JKAnime] Auto-selected: ${target.textContent.trim()}`);
+            }
+        }
+
+        const observer = new MutationObserver(() => selectServer(false));
+        const timeout = window.setTimeout(() => selectServer(true), SERVER_WAIT_MS);
+        document.addEventListener('click', onManualSelection, true);
+        observer.observe(document, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ['class', 'disabled', 'aria-disabled']
+        });
+        selectServer(false);
     }
 
     if (IS_IFRAME) startIframeAutomation();
