@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Drive PDF export feedback fixture</title>
+<h1>Drive PDF export feedback fixture</h1>
+<pre id="result">Running…</pre>
+<script>
+    let runExport;
+    window.GM_registerMenuCommand = (label, handler) => { runExport = handler; };
+    window.prompt = () => "1";
+</script>
+<script src="../drivePDFDownloadBypass.js"></script>
+<script>
+    (async () => {
+        const result = document.querySelector("#result");
+        const messages = [];
+        window.alert = message => messages.push(message);
+
+        const cases = [
+            ["No pages were available to export.", function EmptyPDF() {
+                this.internal = { pageSize: { getWidth: () => 1, getHeight: () => 1 } };
+            }],
+            ["The PDF export failed.", function FailedPDF() {
+                throw new Error("Fixture PDF generation failure");
+            }]
+        ];
+        const failures = [];
+        for (const [expected, jsPDF] of cases) {
+            try {
+                messages.length = 0;
+                window.jspdf = { jsPDF };
+                const pending = runExport();
+                document.querySelector("button").click();
+                await pending;
+                const [message = ""] = messages;
+                if (messages.length !== 1 || !message.startsWith(expected) ||
+                    !message.includes("In your Drive file list, right-click the PDF and choose Download") ||
+                    !message.includes("ask the owner for download permission or an authorized copy")) {
+                    throw new Error(`Expected ${expected} with Drive guidance. Got: ${message || "(no alert)"}`);
+                }
+                if (document.querySelector("#customProgressBar, button")) {
+                    throw new Error("The stopped export left progress controls on screen.");
+                }
+            } catch (error) {
+                failures.push(error.message);
+            }
+        }
+        result.dataset.status = failures.length ? "fail" : "pass";
+        result.textContent = failures.length ? failures.join("\n") : "PASS: empty export and PDF failure";
+    })();
+</script>
+</html>
