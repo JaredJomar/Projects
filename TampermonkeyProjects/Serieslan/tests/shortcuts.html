@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Serieslan shortcut fixture</title>
+<p id="player" tabindex="0">Player area</p>
+<input id="search" aria-label="Search">
+<textarea id="notes" aria-label="Notes"></textarea>
+<div contenteditable="true" tabindex="0"><span id="editor-text">Editable text</span></div>
+<div class="sels"><button class="selop">Provider</button></div>
+<pre id="result">Running shortcut checks…</pre>
+<script src="../SerieslanEnhancements.js"></script>
+<script>
+    const menu = document.getElementById('customMenu');
+    const player = document.getElementById('player');
+    const failures = [];
+    let checks = 0;
+
+    function check(label, target, expected, options = {}) {
+        const event = new KeyboardEvent('keydown', {
+            key: 'F2', bubbles: true, cancelable: true, ...options
+        });
+        target.dispatchEvent(event);
+        checks++;
+        if (getComputedStyle(menu).display !== expected || event.defaultPrevented) {
+            failures.push(label);
+        }
+    }
+
+    for (const id of ['search', 'notes', 'editor-text']) {
+        menu.style.display = 'none';
+        const target = document.getElementById(id);
+        (id === 'editor-text' ? target.parentElement : target).focus();
+        check(`F2 in ${id}`, target, 'none');
+    }
+
+    menu.style.display = 'none';
+    const provider = document.querySelector('.selop');
+    provider.focus();
+    check('F2 on a page provider button', provider, 'none');
+
+    player.focus();
+    menu.style.display = 'none';
+    for (const modifier of ['altKey', 'ctrlKey', 'metaKey', 'shiftKey']) {
+        check(`F2 with ${modifier}`, player, 'none', { [modifier]: true });
+        menu.style.display = 'none';
+    }
+    check('unrelated player key', player, 'none', { key: 'ArrowRight' });
+    check('plain F2 opens settings', player, 'block');
+    menu.style.display = 'block';
+    const dropdown = document.getElementById('optionDropdown');
+    dropdown.focus();
+    check('F2 in the provider selector', dropdown, 'block');
+    menu.style.display = 'block';
+    check('F2 on a provider option', dropdown.options[0], 'block');
+    menu.style.display = 'block';
+    player.focus();
+    check('plain F2 closes settings', player, 'none');
+
+    const result = document.getElementById('result');
+    result.dataset.status = failures.length ? 'fail' : 'pass';
+    result.textContent = `${checks - failures.length}/${checks} passed` +
+        (failures.length ? `\nFailed: ${failures.join(', ')}` : '');
+</script>
+</html>

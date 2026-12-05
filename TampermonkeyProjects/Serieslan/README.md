@@ -30,6 +30,8 @@ Enhance your Serieslan experience with automatic provider selection and improved
 |-----|----------|
 | F2 | Open/close settings |
 
+Use F2 without modifiers and outside editable fields or selection controls.
+
 ## Settings
 
 Access the settings panel (F2) to customize:
@@ -39,6 +41,9 @@ Access the settings panel (F2) to customize:
 - Text visibility
 
 ## Version History
+
+### v0.0.2
+- Keep F2 from opening or closing settings while editing, selecting an option, or holding a modifier.
 
 ### v0.0.1
 - Initial release
@@ -56,5 +61,5 @@ Access the settings panel (F2) to customize:
 <div align="center">
 <img src="https://www.google.com/s2/favicons?sz=64&domain=serieslan.com" alt="Serieslan Icon">
 
-**Current Version: 0.0.1**
+**Current Version: 0.0.2**
 </div>
