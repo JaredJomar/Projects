@@ -1,10 +1,10 @@
 // ==UserScript==
 // @name         AniList Send to TV Time
 // @namespace    http://tampermonkey.net/
-// @version      0.0.1
+// @version      0.0.2
 // @description  Adds TV Time buttons to AniList pages and automatically pastes titles in TV Time search.
 // @author       JJJ
-// @match        https://anilist.co/anime/*/*/
+// @match        https://anilist.co/*
 // @match        https://app.tvtime.com/*
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=anilist.co
 // @grant        none
@@ -13,6 +13,8 @@
 
 (function () {
     'use strict';
+
+    const isAnimeDetailPage = () => /^\/anime\/\d+(?:\/[^/]+)?\/?$/.test(window.location.pathname);
 
     /**
      * Configuration constants
@@ -276,6 +278,7 @@
          * Initializes the button insertion observer
          */
         init() {
+            if (this.observer) return;
             this.observer = new MutationObserver(
                 Utils.debounce(() => this.attemptButtonInsertion(), 100)
             );
@@ -292,7 +295,7 @@
          */
         attemptButtonInsertion() {
             // Skip if button already exists
-            if (document.querySelector(SELECTORS.TV_TIME_BUTTON)) {
+            if (!isAnimeDetailPage() || document.querySelector(SELECTORS.TV_TIME_BUTTON)) {
                 return;
             }
 
@@ -312,7 +315,6 @@
                 console.log('TV Time button added to end of actions container');
             }
 
-            this.observer.disconnect();
             return true;
         },
 
@@ -607,15 +609,19 @@
      * Main application controller
      */
     const App = {
+        anilistInitialized: false,
         /**
          * Initializes the application based on current hostname
          */
         init() {
-            const currentUrl = window.location.href;
-
-            if (currentUrl.includes('anilist.co/anime/')) {
-                this.setupAnilistPage();
-            } else if (currentUrl.includes('app.tvtime.com')) {
+            if (window.location.hostname === 'anilist.co') {
+                if (isAnimeDetailPage()) {
+                    this.setupAnilistPage();
+                } else {
+                    ButtonManager.destroy();
+                    document.querySelector(SELECTORS.TV_TIME_BUTTON)?.remove();
+                }
+            } else if (window.location.hostname === 'app.tvtime.com') {
                 TVTimeHandler.init();
             }
         },
@@ -624,9 +630,12 @@
          * Sets up AniList page functionality
          */
         setupAnilistPage() {
-            StyleManager.inject();
+            if (!this.anilistInitialized) {
+                StyleManager.inject();
+                this.setupEventListeners();
+                this.anilistInitialized = true;
+            }
             ButtonManager.init();
-            this.setupEventListeners();
         },
 
         /**
@@ -635,7 +644,7 @@
         setupEventListeners() {
             // Handle button clicks through event delegation
             document.addEventListener('click', (event) => {
-                if (event.target.closest(SELECTORS.TV_TIME_BUTTON)) {
+                if (isAnimeDetailPage() && event.target.closest(SELECTORS.TV_TIME_BUTTON)) {
                     ButtonManager.handleButtonClick(event);
                 }
             });
@@ -649,15 +658,30 @@
         App.init();
     }
 
-    // Handle navigation changes (for SPAs)
+    // AniList can change routes without a DOM mutation.
     let lastUrl = location.href;
-    new MutationObserver(() => {
-        const url = location.href;
-        if (url !== lastUrl) {
-            lastUrl = url;
+    const handleNavigation = () => {
+        if (location.href === lastUrl) return;
+        lastUrl = location.href;
+        if (location.hostname === 'anilist.co') {
+            App.init();
+        } else {
             setTimeout(() => App.init(), 500);
         }
-    }).observe(document, { subtree: true, childList: true });
+    };
+
+    if (location.hostname === 'anilist.co') {
+        for (const method of ['pushState', 'replaceState']) {
+            const original = history[method];
+            history[method] = function (...args) {
+                const result = original.apply(this, args);
+                handleNavigation();
+                return result;
+            };
+        }
+        window.addEventListener('popstate', handleNavigation);
+    }
+    new MutationObserver(handleNavigation).observe(document, { subtree: true, childList: true });
 
     console.log('AniList to TV Time userscript loaded');
 
