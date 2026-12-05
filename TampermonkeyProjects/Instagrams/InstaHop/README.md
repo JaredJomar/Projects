@@ -38,6 +38,11 @@ const defaultAccounts = [
 
 ## Version History
 
+### v0.0.2
+- Distinguish a removed account, an unavailable switch control, and an Instagram sign-in or verification prompt.
+- Resume a switch at most once in the same tab without automatically filling the login form after a redirect.
+- Ignore duplicate selections during a switch without changing saved accounts or options.
+
 ### v0.0.1
 - Initial release
 - Account switching functionality
@@ -55,5 +60,5 @@ const defaultAccounts = [
 <div align="center">
 <img src="https://www.google.com/s2/favicons?sz=64&domain=instagram.com" alt="Instagram Icon">
 
-**Current Version: 0.0.1**
+**Current Version: 0.0.2**
 </div>
