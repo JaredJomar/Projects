@@ -29,8 +29,10 @@ Enhance your browsing experience with quick search shortcuts across multiple pla
 
 | Key | Function |
 |-----|----------|
-| Insert | Open search interface |
+| Insert | Open search in the top-level page when focus is outside an editable field |
 | ESC | Close interface |
+
+Fast Search does not intercept Insert inside embedded frames.
 
 ## Search Shortcuts
 
@@ -77,6 +79,9 @@ Enhance your browsing experience with quick search shortcuts across multiple pla
 
 ## Version History
 
+### v0.1.7
+- Run Fast Search only in the top-level page so embedded frames cannot open their own search panels.
+
 ### v0.1.6
 - Added Spotify search integration
 - Added help button (❔)
@@ -101,6 +106,10 @@ Enhance your browsing experience with quick search shortcuts across multiple pla
 - Improved URL parsing and handling
 - Bug fixes and performance improvements
 
+## Browser regression test
+
+Serve this directory over HTTP and open `tests/frames.html` in a browser. The fixture runs the real script and React UI in the page and two embedded frames (same-origin and sandboxed). All eight checks should report `PASS`.
+
 ## Technical Details
 
 - **Author**: JJJ
@@ -111,5 +120,5 @@ Enhance your browsing experience with quick search shortcuts across multiple pla
 <div align="center">
 <img src="https://th.bing.com/th/id/OUG.FC606EBD21BF6D1E0D5ABF01EACD594E?rs=1&pid=ImgDetMain" alt="Search Icon" width="64">
 
-**Current Version: 0.1.6**
+**Current Version: 0.1.7**
 </div>

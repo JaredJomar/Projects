@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Fast Search frame regression</title>
+<h1>Fast Search frame regression</h1>
+<button id="page">Page shortcut target</button>
+<input id="field" aria-label="Page input">
+<textarea id="area" aria-label="Page textarea"></textarea>
+<div id="editable" contenteditable="true">Editable text</div>
+<pre id="results">Running…</pre>
+<script src="https://unpkg.com/react@17/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@17/umd/react-dom.production.min.js"></script>
+<script>
+  // Stand in for Tampermonkey's APIs. Load the real userscript in every document
+  // so the fixture exercises the runtime guard even outside a script manager.
+  let menuCount = 0;
+  let scriptFailed = false;
+  window.addEventListener('error', () => { scriptFailed = true; });
+  window.GM_addStyle = css => {
+    const style = document.createElement('style');
+    style.textContent = css;
+    document.head.append(style);
+  };
+  window.GM_getValue = (_, fallback) => fallback;
+  window.GM_setValue = () => {};
+  window.GM_registerMenuCommand = () => { menuCount++; };
+</script>
+<script src="../FastSearch.js" onerror="scriptFailed = true"></script>
+<script>
+  const search = 'input[placeholder="Enter search command..."]';
+  const target = document.querySelector('#page');
+  const results = document.querySelector('#results');
+  const panels = () => document.querySelectorAll(search).length;
+  const press = (element, key) => !element.dispatchEvent(new KeyboardEvent('keydown', {
+    key, bubbles: true, cancelable: true,
+  }));
+
+  if (window !== window.top) {
+    const intercepted = press(target, 'Insert');
+    results.textContent = intercepted ? 'Insert intercepted' : 'Insert ignored';
+    parent.postMessage({ type: 'fast-search-fixture', panels: panels(), intercepted, menuCount, scriptFailed }, '*');
+  } else {
+    const checks = [];
+    const check = (ok, label) => checks.push({ ok, label });
+    const embed = (name, sandbox) => new Promise((resolve, reject) => {
+      const frame = document.createElement('iframe');
+      frame.title = name;
+      if (sandbox) frame.setAttribute('sandbox', 'allow-scripts');
+      const timeout = setTimeout(() => {
+        window.removeEventListener('message', receive);
+        reject(new Error(`${name} did not report`));
+      }, 10000);
+      function receive(event) {
+        if (event.source !== frame.contentWindow || event.data?.type !== 'fast-search-fixture') return;
+        clearTimeout(timeout);
+        window.removeEventListener('message', receive);
+        resolve(event.data);
+      }
+      frame.src = '?embedded';
+      window.addEventListener('message', receive);
+      document.body.append(frame);
+    });
+
+    (async () => {
+      const frames = await Promise.all([embed('Same-origin frame'), embed('Opaque-origin frame', true)]);
+      target.focus();
+      const intercepted = press(target, 'Insert');
+      const input = document.querySelector(search);
+      check(Boolean(intercepted && input?.getBoundingClientRect().width && panels() === 1), 'Top-level Insert opens one visible panel');
+      check(panels() + frames[0].panels + frames[1].panels === 1,
+        `Exactly one panel across three documents (found ${panels() + frames[0].panels + frames[1].panels})`);
+      check(frames.every(frame => !frame.scriptFailed && !frame.intercepted && frame.menuCount === 0),
+        'Frames load the script without intercepting Insert or registering a menu');
+      check(!scriptFailed && menuCount === 1, 'The top-level menu is registered once without script errors');
+      if (input) {
+        await new Promise(requestAnimationFrame);
+        press(input, 'Escape');
+      }
+      check(panels() === 0, 'Escape closes the panel');
+      for (const id of ['field', 'area', 'editable']) {
+        const element = document.getElementById(id);
+        element.focus();
+        check(document.activeElement === element && !press(element, 'Insert') && panels() === 0,
+          `Insert stays native in #${id}`);
+      }
+      results.dataset.status = checks.every(({ ok }) => ok) ? 'pass' : 'fail';
+      results.textContent = checks.map(({ ok, label }) => `${ok ? 'PASS' : 'FAIL'} ${label}`).join('\n');
+    })().catch(error => {
+      results.dataset.status = 'fail';
+      results.textContent = error.message;
+    });
+  }
+</script>
+</html>
