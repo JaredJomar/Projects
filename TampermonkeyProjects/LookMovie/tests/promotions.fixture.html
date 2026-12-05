@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>LookMovie Close Ads regression</title>
+<body>
+<div id="floating-ads-internal">Fixed premium promotion</div>
+<div id="listing-promotion" class="ad-container" data-ads-url="/promo?bid=adv-internal">Listing premium promotion</div>
+<main>
+    <h1 id="movie-listing">Movie listing</h1>
+    <div id="nonmatching-container" class="ad-container" data-ads-url="/widget?bid=other">Nonmatching container</div>
+</main>
+<pre id="results">RUNNING</pre>
+<script defer src="../CloseAds.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const visible = id => Boolean(document.getElementById(id)?.getClientRects().length);
+    const checks = [
+        ['fixed premium promotion removed', !document.getElementById('floating-ads-internal')],
+        ['listing premium promotion removed', !document.getElementById('listing-promotion')],
+        ['movie listing still visible', visible('movie-listing')],
+        ['nonmatching container still visible', visible('nonmatching-container')]
+    ];
+    document.getElementById('results').textContent = checks
+        .map(([label, passed]) => `${passed ? 'PASS' : 'FAIL'} ${label}`).join('\n');
+    document.body.dataset.result = checks.every(([, passed]) => passed) ? 'pass' : 'fail';
+});
+</script>
+</body>
+</html>
