@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; connect-src 'self'; form-action 'none'; base-uri 'none'">
+<title>YourUpload inert click regression fixture</title>
+<h1>YourUpload inert click regression fixture</h1>
+<pre id="results">Running…</pre>
+<section id="targets"></section>
+<script type="module">
+    const response = await fetch('./YourUpload.js', { redirect: 'error' });
+    if (!response.ok) throw new Error('Could not load the userscript');
+    const run = new Function('window', 'setTimeout', 'clearTimeout', 'console', await response.text());
+    const targets = document.querySelector('#targets');
+    let clicks = [];
+    targets.addEventListener('click', event => {
+        event.preventDefault();
+        clicks.push(event.target.id);
+    });
+
+    const initial = '<a class="btn btn-success" id="initial" href="/download?id=fixture">Download</a>';
+    const final = '<button type="button" id="download">Download now</button>';
+    const wrong = '<a class="btn btn-success" id="wrong" href="/account">Other action</a>';
+    const go = path => history.replaceState(null, '', path);
+
+    function fixture(path, markup = '', browser = window) {
+        go(path);
+        targets.innerHTML = markup;
+        clicks = [];
+        const queue = new Map();
+        const delays = [];
+        run(browser, (callback, delay) => {
+            const id = delays.push(delay);
+            queue.set(id, callback);
+            return id;
+        }, id => queue.delete(id), { log() {} });
+
+        return {
+            delays,
+            tick() {
+                for (const [id, callback] of queue) {
+                    queue.delete(id);
+                    callback();
+                    break;
+                }
+            },
+            pending: () => queue.size,
+        };
+    }
+
+    function expect(actual, expected) {
+        if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+            throw new Error(`Expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+        }
+    }
+
+    const tests = {
+        'watch selects the same-site download link ahead of lookalikes'() {
+            const timer = fixture('/watch/fixture',
+                wrong + '<a class="btn btn-success" id="external" href="https://invalid.example/download">Other site</a>' +
+                '<a class="btn btn-success" id="prefix" href="/download-help">Help</a>' + initial + final);
+            timer.tick();
+            expect(clicks, ['initial']);
+            expect(timer.pending(), 0);
+        },
+        'download selects only the final control, even when the query contains a watch URL'() {
+            const timer = fixture('/download?id=fixture&next=/watch/fixture', initial + final);
+            timer.tick();
+            expect(clicks, ['download']);
+            expect(timer.pending(), 0);
+        },
+        'unrelated and lookalike routes do nothing'() {
+            for (const path of ['/search?q=/watch/fixture', '/download-help', '/watch/', '/watch/fixture/extra']) {
+                const timer = fixture(path, initial + final);
+                timer.tick();
+                expect(clicks, []);
+                expect(timer.pending(), 0);
+            }
+        },
+        'a final ID on a non-control is ignored, and a disabled button can become ready'() {
+            const timer = fixture('/download?id=fixture', '<div id="download">Not a button</div>');
+            timer.tick();
+            expect(clicks, []);
+            targets.innerHTML = '<button type="button" id="download" disabled>Not yet</button>';
+            timer.tick();
+            expect(clicks, []);
+            targets.querySelector('button').disabled = false;
+            timer.tick();
+            expect(clicks, ['download']);
+            expect(timer.pending(), 0);
+        },
+        'ambiguous initial links are not clicked and retries stay bounded'() {
+            const timer = fixture('/watch/fixture', initial + initial.replace('id="initial"', 'id="other"'));
+            for (let i = 0; i < 6; i++) timer.tick();
+            expect(clicks, []);
+            expect(timer.delays, [1000, 500, 1000, 1500, 2000]);
+            expect(timer.pending(), 0);
+        },
+        'a route change during the startup delay cancels the run'() {
+            const timer = fixture('/watch/fixture', final);
+            go('/download?id=other');
+            timer.tick();
+            expect(clicks, []);
+            expect(timer.pending(), 0);
+        },
+        'a pending retry does not click another title or resume after returning'() {
+            const timer = fixture('/watch/fixture');
+            timer.tick();
+            expect(timer.pending(), 1);
+            go('/watch/other');
+            go('/watch/fixture');
+            targets.innerHTML = initial;
+            timer.tick();
+            expect(clicks, []);
+            expect(timer.pending(), 0);
+        },
+        'a final-stage retry stops when the download query changes'() {
+            const timer = fixture('/download?id=fixture');
+            timer.tick();
+            expect(timer.pending(), 1);
+            go('/download?id=other');
+            targets.innerHTML = final;
+            timer.tick();
+            expect(clicks, []);
+            expect(timer.pending(), 0);
+        },
+        'without the Navigation API the script cannot start an unsafe run'() {
+            const timer = fixture('/watch/fixture', '', {
+                location,
+                addEventListener: window.addEventListener.bind(window),
+            });
+            timer.tick();
+            go('/watch/other');
+            go('/watch/fixture');
+            targets.innerHTML = initial;
+            timer.tick();
+            expect(clicks, []);
+            expect(timer.delays, []);
+        },
+    };
+
+    const original = location.pathname;
+    const results = Object.entries(tests).map(([name, test]) => {
+        try {
+            test();
+            return `PASS ${name}`;
+        } catch (error) {
+            return `FAIL ${name}: ${error.message}`;
+        }
+    });
+    go(original);
+    document.querySelector('#results').textContent = results.join('\n');
+</script>
+</html>
