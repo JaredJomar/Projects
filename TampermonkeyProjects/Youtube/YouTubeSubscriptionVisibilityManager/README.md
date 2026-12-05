@@ -27,6 +27,8 @@ A Tampermonkey script that lets you curate your YouTube subscriptions feed with 
 - Enable only the currently filtered channel list
 - Disable only the currently filtered channel list
 - Undo Enable All restores the previous disabled state with one click after a bulk enable
+- Bulk visibility changes are saved locally. If a save fails, the manager shows how many changes were applied, failed, or not attempted.
+- **Retry Remaining** retries only unresolved changes from that action. **Cancel Retry** leaves saved changes in place. Neither changes your YouTube account.
 
 ### ⌨️ Keyboard Navigation
 - Open and close the manager with keyboard shortcuts
@@ -81,6 +83,10 @@ A Tampermonkey script that lets you curate your YouTube subscriptions feed with 
 Hidden cards receive a `data-ytsvm-hidden-by` attribute in the DOM containing the channel title responsible for hiding them. Inspect any hidden card in DevTools to see which channel caused it to be filtered out.
 
 ## Version History
+
+### v0.1.5
+- Report partial progress for bulk visibility changes and Undo Enable All, and retry only unresolved changes.
+- Keep saved progress when cancelling a retry, and leave failed changes out of the visible state.
 
 ### v0.1.4
 - Added menu action item: **🙈 Hide channel in Subscriptions**
@@ -193,5 +199,5 @@ Hidden cards receive a `data-ytsvm-hidden-by` attribute in the DOM containing th
 <div align="center">
 <img src="https://www.google.com/s2/favicons?sz=64&domain=youtube.com" alt="YouTube Icon" width="64">
 
-**Current Version: 0.1.4**
+**Current Version: 0.1.5**
 </div>
