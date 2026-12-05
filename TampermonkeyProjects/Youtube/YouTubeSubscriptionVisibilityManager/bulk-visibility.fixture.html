@@ -1,0 +1,68 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Subscription visibility batch fixture</title>
+<pre id="results">RUNNING</pre>
+<script>
+const channels = Object.fromEntries(Array.from({ length: 205 }, (_, index) => {
+    const key = 'channel-' + String(index).padStart(3, '0');
+    return [key, { key, title: key, enabled: false, updatedAt: 1 }];
+}));
+let persisted = JSON.stringify({ channels });
+let attempts = 0;
+let failAt = 2;
+Object.defineProperty(window, 'localStorage', { value: {
+    getItem: () => persisted,
+    setItem(_key, value) {
+        if (++attempts === failAt) throw new DOMException('Fixture write failed', 'QuotaExceededError');
+        persisted = value;
+    }
+}});
+const menu = new Map();
+window.GM_registerMenuCommand = (name, callback) => menu.set(name, callback);
+</script>
+<script src="YouTubeSubscriptionVisibilityManager.js"></script>
+<script>
+const results = document.querySelector('#results');
+const record = (label, condition) => {
+    results.textContent += '\n' + (condition ? 'PASS ' : 'FAIL ') + label;
+};
+const click = id => document.getElementById('ytsvm-' + id)?.click();
+const status = () => document.querySelector('#ytsvm-status-text')?.textContent ?? '';
+const isEnabled = count => {
+    const storedCount = Object.values(JSON.parse(persisted).channels).filter(channel => channel.enabled).length;
+    const uiCount = Number(document.getElementById('ytsvm-tab-count-enabled')?.textContent);
+    return storedCount === count && uiCount === count;
+};
+
+menu.get('Open Subscriptions Filter Manager')();
+click('enable-all-btn');
+record('partial failure: 100 applied, 100 failed, 5 not attempted',
+    /100 applied, 100 failed, 5 not attempted/.test(status()) && isEnabled(100) && attempts === 2);
+click('close-btn');
+menu.get('Open Subscriptions Filter Manager')();
+record('close/reopen preserves progress and does not write',
+    /100 applied, 100 failed, 5 not attempted/.test(status()) && attempts === 2);
+click('retry-bulk-btn');
+record('retry reaches 205 applied with two remaining writes',
+    /205 applied, 0 failed, 0 not attempted/.test(status()) && isEnabled(205) && attempts === 4);
+failAt = 6;
+click('undo-enable-all-btn');
+record('undo also reports its partial result',
+    /100 applied, 100 failed, 5 not attempted/.test(status()) && isEnabled(105) && attempts === 6);
+click('cancel-bulk-btn');
+record('cancel discards retry without writing or reverting committed changes',
+    /Retry cancelled/.test(status()) && isEnabled(105) && attempts === 6 &&
+    !document.getElementById('ytsvm-retry-bulk-btn'));
+document.querySelector('.ytsvm-tab[data-tab="settings"]').click();
+click('close-btn');
+failAt = 7;
+menu.get('Disable All Channels')();
+record('failed menu command shows retry and cancel when reopened on Settings',
+    document.querySelector('.ytsvm-tab[data-tab="settings"]').classList.contains('active') &&
+    ['retry-bulk-btn', 'cancel-bulk-btn'].every(id => document.getElementById('ytsvm-' + id)?.getClientRects().length) &&
+    attempts === 7);
+click('cancel-bulk-btn');
+click('close-btn');
+results.textContent = results.textContent.replace('RUNNING', results.textContent.includes('FAIL') ? 'FAIL' : 'PASS');
+</script>
