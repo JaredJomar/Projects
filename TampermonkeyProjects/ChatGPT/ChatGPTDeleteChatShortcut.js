@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChatGPT Delete Chat Shortcut
 // @namespace    http://tampermonkey.net/
-// @version      0.0.1
+// @version      0.0.2
 // @description  Map Delete key to Ctrl+Shift+Delete for ChatGPT chat deletion
 // @author       JJJ
 // @match        https://chatgpt.com/*
@@ -39,19 +39,15 @@
             cancelable: true
         });
 
-        // Dispatch the event
-        document.dispatchEvent(event);
-        log('Ctrl+Shift+Delete event dispatched');
-
-        // Also try dispatching to body and window for broader compatibility
+        // One dispatch reaches body, document, and window through bubbling.
         document.body.dispatchEvent(event);
-        window.dispatchEvent(event);
+        log('Ctrl+Shift+Delete event dispatched');
     };
 
     // Keyboard event handler
     const handleKeyDown = (event) => {
-        // Only trigger on Delete key (not when Ctrl or Shift are already pressed)
-        if (event.key !== 'Delete' && event.keyCode !== 46) {
+        // Only trigger on the initial Delete keydown.
+        if (event.repeat || (event.key !== 'Delete' && event.keyCode !== 46)) {
             return;
         }
 
@@ -86,7 +82,6 @@
 
         // Add keyboard event listener with high priority
         document.addEventListener('keydown', handleKeyDown, true);
-        document.addEventListener('keyup', handleKeyDown, true); // Also handle keyup for better compatibility
 
         log('ChatGPT Delete Chat Shortcut initialized successfully');
     };
