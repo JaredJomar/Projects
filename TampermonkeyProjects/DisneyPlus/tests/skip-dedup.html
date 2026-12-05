@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Disney Plus skip regression</title>
+<main><video></video></main>
+<pre id="result">Running…</pre>
+<script>
+  const player = document.querySelector('main');
+  const result = document.querySelector('#result');
+  const settings = new Map([
+    ['enableAutoFullscreen', false], ['enableSkipIntro', true],
+    ['enableAutoPlayNext', false], ['autoPlayNextDelaySeconds', 7]
+  ]);
+  window.GM_getValue = (key, fallback) => settings.has(key) ? settings.get(key) : fallback;
+  window.GM_setValue = (key, value) => settings.set(key, value);
+  let openSettings;
+  window.GM_registerMenuCommand = (_, open) => { openSettings = open; };
+
+  // Drive the registered callbacks deterministically, while leaving the DOM,
+  // shadow roots, MutationObserver and dispatched events native to the browser.
+  const intervals = new Map();
+  const timeouts = new Map();
+  let clock = 10_000;
+  let timerId = 0;
+  Date.now = () => clock;
+  window.setInterval = (callback, delay) => { intervals.set(delay, callback); };
+  window.setTimeout = callback => { timeouts.set(++timerId, callback); return timerId; };
+  window.clearTimeout = id => timeouts.delete(id);
+  const path = location.pathname;
+  history.replaceState(null, '', '/play/episode-1');
+
+  let button = document.createElement('button');
+  button.textContent = 'Skip Intro';
+  let clicks = 0;
+  function createOverlay(control) {
+    const host = document.createElement('skip-overlay');
+    host.attachShadow({ mode: 'open' }).append(control);
+    // Direct host clicks and composed button clicks both activate the action.
+    host.addEventListener('click', () => { clicks++; });
+    return host;
+  }
+  let overlay = createOverlay(button);
+  const tick = () => { clock += 150; intervals.get(100)(); };
+  async function flushObserver() {
+    await Promise.resolve();
+    const callbacks = [...timeouts.values()];
+    timeouts.clear();
+    if (!callbacks.length) throw new Error('Mutation observer did not schedule a callback');
+    clock += 150;
+    callbacks.forEach(callback => callback());
+  }
+  function expectClicks(expected, step) {
+    if (clicks !== expected) throw new Error(`${step}: expected ${expected} clicks, got ${clicks}`);
+  }
+</script>
+<script src="../DisneyPlusEnhancements.js"></script>
+<script>
+  (async () => {
+    player.append(overlay);
+    await flushObserver();
+    tick();
+    expectClicks(1, 'observer and timer');
+
+    const replacement = button.cloneNode(true);
+    button.replaceWith(replacement);
+    button = replacement;
+    tick();
+    expectClicks(1, 'same intro after button rerender');
+    button = button.cloneNode(true);
+    const replacementOverlay = createOverlay(button);
+    overlay.replaceWith(replacementOverlay);
+    overlay = replacementOverlay;
+    await flushObserver();
+    tick();
+    expectClicks(1, 'same intro after overlay rerender');
+
+    const video = player.querySelector('video');
+    const loadStarted = new Promise(resolve => video.addEventListener('loadstart', resolve, { once: true }));
+    video.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+    await loadStarted;
+    if (!video.currentSrc) throw new Error('Fixture video did not acquire a source');
+    tick();
+    expectClicks(1, 'same intro when initial media source becomes available');
+
+    button.setAttribute('aria-label', 'Skip Intro');
+    tick();
+    expectClicks(1, 'same intro after a label update');
+    button.textContent = 'Skip Recap';
+    tick();
+    expectClicks(2, 'different skip action with a stale aria-label');
+
+    history.pushState(null, '', '/video/episode-2');
+    tick();
+    expectClicks(2, 'outgoing overlay after navigation');
+    overlay.remove();
+    await flushObserver();
+    button.textContent = 'Skip Intro';
+    player.append(overlay);
+    tick();
+    await flushObserver();
+    expectClicks(3, 'next episode with reused player and control, timer first');
+
+    history.pushState(null, '', '/play/episode-3');
+    tick();
+    expectClicks(3, 'continuous overlay reuse before the new source');
+    const previousSource = video.currentSrc;
+    const nextLoadStarted = new Promise(resolve => video.addEventListener('loadstart', resolve, { once: true }));
+    video.src = `${previousSource}#episode-3`;
+    await nextLoadStarted;
+    if (!video.currentSrc || video.currentSrc === previousSource) throw new Error('Fixture source did not change');
+    tick();
+    expectClicks(4, 'next episode with the overlay still mounted and a new source');
+
+    video.replaceWith(video.cloneNode());
+    await flushObserver();
+    tick();
+    expectClicks(5, 'replacement player on the same route');
+
+    openSettings();
+    document.querySelector('#enableSkipIntro').checked = false;
+    document.querySelector('#saveSettingsButton').click();
+    history.pushState(null, '', '/play/episode-4');
+    tick();
+    await flushObserver();
+    expectClicks(5, 'skip disabled in settings');
+    if (settings.get('enableSkipIntro') !== false || settings.get('enableAutoFullscreen') !== false ||
+        settings.get('enableAutoPlayNext') !== false || settings.get('autoPlayNextDelaySeconds') !== 7) {
+      throw new Error('Settings were not preserved');
+    }
+    result.textContent = 'PASS: competing callbacks, button and overlay rerenders, source and label updates, recap, outgoing overlay, next episode, replacement player and settings';
+  })().catch(error => {
+    result.textContent = `FAIL: ${error.message}`;
+    console.error(error);
+  }).finally(() => history.replaceState(null, '', path));
+</script>
+</html>
