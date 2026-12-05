@@ -8,7 +8,7 @@ Enhance HTML5 video playback with customizable speed controls and visual indicat
 
 
 ### ⚡ Speed Controls
-- Incremental speed adjustments (no artificial bounds)
+- Incremental speed adjustments within the browser's supported range
 - Quick preset speeds (1.5x, 1.8x, reset/toggle)
 - Previous speed memory for toggling
 - Speed indicator overlay with fade effect
@@ -43,6 +43,11 @@ Enhance HTML5 video playback with customizable speed controls and visual indicat
 
 ## Version History
 
+### v0.2.1
+- Restores the selected speed when a page or replacement video loads, including when storage is blocked during the current session.
+- Ignores shortcuts without an active video, inside editing controls, and when used with modifiers.
+- Detaches listeners from the previous video, selects an existing video if the active one disappears, and preserves preset toggle history across replacements.
+- Ignores unsupported playback speeds.
 
 ### v0.2
 - Improved cross-browser support (Safari, Firefox, Chromium)
@@ -68,5 +73,5 @@ Enhance HTML5 video playback with customizable speed controls and visual indicat
 <div align="center">
 <img src="https://logos-download.com/wp-content/uploads/2017/07/HTML5_logo.png" alt="HTML5 Logo" width="64">
 
-**Current Version: 0.2**
+**Current Version: 0.2.1**
 </div>
