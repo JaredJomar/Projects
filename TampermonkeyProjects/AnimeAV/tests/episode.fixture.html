@@ -1,0 +1,144 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>AnimeAV episode transitions</title>
+<style>.bg-main { background: #185b3d; color: white; }</style>
+<h1>AnimeAV episode transitions</h1>
+<section id="servers"></section>
+<aside id="unrelated"></aside>
+<pre id="results" aria-live="polite"></pre>
+<script>
+const servers = document.querySelector('#servers');
+const unrelated = document.querySelector('#unrelated');
+const results = document.querySelector('#results');
+const clicks = [];
+let pending;
+function row(language, options) {
+    return `<div><span>${language}</span>${options.map(name => `<button>${name}</button>`).join('')}</div>`;
+}
+function render({ preferred = true, active = 'SUB / Mirror' } = {}) {
+    servers.innerHTML = row('SUB', ['Mirror']) + row('DUB', preferred ? ['Mirror', 'HLS'] : ['Mirror']);
+    activate([...servers.querySelectorAll('button')].find(button => key(button) === active));
+}
+function key(button) {
+    return `${button.parentElement.firstElementChild.textContent} / ${button.textContent}`;
+}
+function activate(button) {
+    servers.querySelector('.bg-main')?.classList.remove('bg-main');
+    button?.classList.add('bg-main');
+}
+servers.addEventListener('click', ({ target }) => {
+    if (target.tagName !== 'BUTTON') return;
+    clicks.push(key(target));
+    pending = target;
+});
+const freshDocument = new URLSearchParams(location.search).has('fresh');
+if (!freshDocument) {
+    localStorage.setItem('animeav_preferred_language', 'DUB');
+    localStorage.setItem('animeav_preferred_server', 'HLS');
+}
+render();
+</script>
+<script src="../AnimeAVEnhancements.js"></script>
+<script>
+const frames = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+let failures = 0;
+function check(label, actual, expected) {
+    const ok = JSON.stringify(actual) === JSON.stringify(expected);
+    if (!ok) failures++;
+    results.append(`${ok ? 'PASS' : 'FAIL'} ${label}${ok ? '' : ` (${JSON.stringify(actual)})`}\n`);
+}
+function active() { return key(servers.querySelector('.bg-main')); }
+function navigate(method, episode) { history[method](null, '', `?episode=${episode}`); }
+
+(async () => {
+    if (freshDocument) {
+        await frames();
+        check('a fresh document reads and applies the saved pair once', clicks, ['DUB / HLS']);
+        results.dataset.status = failures ? 'fail' : 'pass';
+        return;
+    }
+    await frames();
+    unrelated.append('Player updated before delayed activation');
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2' }));
+    document.querySelector('#animeav-settings button').click();
+    await frames();
+    check('one pending click despite DOM changes and saving unchanged settings', clicks.splice(0), ['DUB / HLS']);
+    activate(pending);
+    check('preferred language and server are active', active(), 'DUB / HLS');
+
+    activate(servers.querySelector('button'));
+    navigate('pushState', 2);
+    unrelated.append('New URL, old controls still mounted');
+    await frames();
+    check('no click on old episode controls', clicks.splice(0), []);
+    servers.firstElementChild.outerHTML = row('SUB', ['Mirror']);
+    await frames();
+    check('refreshing SUB cannot activate an old DUB control', clicks.splice(0), []);
+    render({ preferred: false });
+    await frames();
+    check('missing preferred server leaves site selection alone', clicks.splice(0), []);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2' }));
+    check('F2 displays the saved pair even when unavailable', [document.querySelector('#animeav-language').value,
+        document.querySelector('#animeav-server').value], ['DUB', 'HLS']);
+    document.querySelector('#animeav-settings button').click();
+    check('saving does not replace an unavailable preference', localStorage.getItem('animeav_preferred_server'), 'HLS');
+    localStorage.setItem('animeav_preferred_server', 'HLS');
+    clicks.length = 0;
+    servers.querySelectorAll('button')[1].click();
+    activate(pending);
+    clicks.length = 0;
+    servers.lastElementChild.insertAdjacentHTML('beforeend', '<button>HLS</button>');
+    await frames();
+    check('manual server survives the late preferred server', [active(), clicks.splice(0)], ['DUB / Mirror', []]);
+
+    navigate('replaceState', 3);
+    render();
+    await frames();
+    check('saved preference applies once on the next episode', clicks.splice(0), ['DUB / HLS']);
+    activate(pending);
+    navigate('replaceState', 3);
+    unrelated.append('Same URL update');
+    await frames();
+    check('same URL update does not reselect', [active(), clicks.splice(0)], ['DUB / HLS', []]);
+
+    const back = new Promise(resolve => window.addEventListener('popstate', resolve, { once: true }));
+    history.back();
+    await back;
+    render({ preferred: false });
+    await frames();
+    check('back navigation waits for the exact option', clicks.splice(0), []);
+    servers.lastElementChild.insertAdjacentHTML('beforeend', '<button disabled>HLS</button>');
+    await frames();
+    check('late preferred server is not clicked while disabled', clicks.splice(0), []);
+    await frames(); // Flush the result's own DOM mutation before enabling the button.
+    servers.lastElementChild.lastElementChild.disabled = false;
+    await frames();
+    check('late preferred server applies once after it is enabled', clicks.splice(0), ['DUB / HLS']);
+    activate(pending);
+
+    const fresh = document.createElement('iframe');
+    fresh.title = 'Next episode in a fresh document';
+    fresh.src = '?fresh';
+    const outcome = await new Promise(resolve => {
+        fresh.addEventListener('load', () => {
+            const output = fresh.contentDocument.querySelector('#results');
+            const finish = () => {
+                if (!output.dataset.status) return;
+                observer.disconnect();
+                resolve(output.textContent.trim());
+            };
+            const observer = new MutationObserver(finish);
+            observer.observe(output, { attributes: true });
+            finish();
+        }, { once: true });
+        document.body.appendChild(fresh);
+    });
+    check('fresh episode document reads the same saved pair and clicks once',
+        outcome, 'PASS a fresh document reads and applies the saved pair once');
+
+    results.dataset.status = failures ? 'fail' : 'pass';
+})().catch(error => {
+    results.append(`ERROR ${error.message}`);
+    results.dataset.status = 'fail';
+});
+</script>
