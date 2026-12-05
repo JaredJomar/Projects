@@ -40,7 +40,15 @@ const CONFIG = {
 };
 ```
 
+## Regression fixture
+
+Open `tests/feed.html` in a browser to check feed scan counts, late labels, and fallback hiding.
+
 ## Version History
+
+### v0.0.4
+- Batches feed mutations once per frame and checks each new or changed card only once per batch.
+- Detects late labels on existing cards and keeps the existing full-page fallback scans and hiding rules.
 
 ### v0.0.3
 - Complete code refactoring with modular architecture
@@ -74,5 +82,5 @@ const CONFIG = {
 <div align="center">
 <img src="https://www.google.com/s2/favicons?sz=64&domain=instagram.com" alt="Instagram Icon">
 
-**Current Version: 0.0.3**
+**Current Version: 0.0.4**
 </div>

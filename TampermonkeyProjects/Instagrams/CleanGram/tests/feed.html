@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>CleanGram feed regression fixture</title>
+<h1>CleanGram feed regression fixture</h1>
+<pre id="results">Running…</pre>
+<main></main>
+<script>
+    const feed = document.querySelector('main');
+    const card = (html = '<span>Ordinary post</span>') => {
+        const article = document.createElement('article');
+        article.innerHTML = html;
+        return article;
+    };
+    const existing = Array.from({ length: 1000 }, () => card());
+    const layout = document.createElement('div');
+    existing[4].append(layout);
+    feed.append(...existing);
+    const initialAd = card('<span class="x1fhwpqd">Ad</span>');
+    feed.append(initialAd);
+
+    const visits = new Map();
+    const textContent = Object.getOwnPropertyDescriptor(Node.prototype, 'textContent');
+    Object.defineProperty(Node.prototype, 'textContent', {
+        ...textContent,
+        get() {
+            if (this.tagName === 'ARTICLE') visits.set(this, (visits.get(this) || 0) + 1);
+            return textContent.get.call(this);
+        }
+    });
+
+    // Run the periodic fallback explicitly so it cannot mask observer regressions.
+    const intervals = [];
+    window.setInterval = (callback, delay) => intervals.push({ callback, delay });
+</script>
+<script src="../CleanGram.js"></script>
+<script>
+    const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+    const flush = async () => { await frame(); await frame(); };
+    const hidden = article => article.dataset.cleangramHidden === 'true' &&
+        article.getAttribute('aria-hidden') === 'true' &&
+        getComputedStyle(article).visibility === 'hidden' &&
+        article.getBoundingClientRect().height === 0;
+    const visitCount = () => [...visits.values()].reduce((sum, count) => sum + count, 0);
+    const checks = [];
+    const check = (pass, label) => checks.push({ pass, label });
+
+    window.addEventListener('load', async () => {
+        try {
+            await flush(); // Let CleanGram's load fallback finish before measuring mutations.
+            check(hidden(initialAd), 'Initial full scan hides an Ad label without removing the card');
+            visits.clear();
+            const batch = Array.from({ length: 40 }, () => card());
+            const wrapper = document.createElement('section');
+            feed.append(wrapper);
+            wrapper.append(...batch);
+            for (let i = 0; i < 4; i++) {
+                await Promise.resolve(); // Separate observer deliveries before the next paint.
+                wrapper.append(batch[0]);
+            }
+            await flush();
+            check(visitCount() === 40 && batch.every(article => visits.get(article) === 1),
+                `Long feed burst: ${visitCount()} detector visits for 40 added cards (expected 40)`);
+            check(existing.every(article => !visits.has(article)),
+                'Burst never rechecks the 1,000 unchanged cards');
+
+            const [lateText, editedText, lateClass, lateAttribute] = existing;
+            const directAd = card('<span>Suggested for you</span>');
+            const wrappedAd = card('<span data-ad-preview="message">Promo</span>');
+            editedText.firstChild.textContent = 'Loading';
+            lateClass.firstChild.textContent = 'Ad';
+            await flush();
+            visits.clear();
+            lateText.firstChild.append(' — Sponsored');
+            editedText.firstChild.firstChild.data = 'Suggested for you';
+            lateClass.firstChild.className = 'x1fhwpqd';
+            lateAttribute.firstChild.setAttribute('data-ad-preview', 'message');
+            feed.append(directAd);
+            const lateWrapper = document.createElement('section');
+            lateWrapper.append(wrappedAd);
+            feed.append(lateWrapper);
+            await flush();
+            const changed = [lateText, editedText, lateClass, lateAttribute, directAd, wrappedAd];
+            check(changed.every(hidden), `Late or changed cards hidden visually: ${changed.map(hidden).filter(Boolean).length}/6`);
+            check(visitCount() === changed.length && changed.every(article => visits.get(article) === 1),
+                `Changed feed: ${visitCount()} detector visits (expected 6, one per changed card)`);
+
+            initialAd.style.cssText = 'visibility:visible!important;height:100px!important';
+            existing[4].style.color = 'blue';
+            visits.clear();
+            await flush();
+            check(hidden(initialAd) && initialAd.style.visibility === 'hidden' && visitCount() === 0,
+                'Style-only churn reinforces hiding without classifying clean cards');
+            layout.className = 'x1fhwpqd';
+            await flush();
+            check(visitCount() === 0, `Non-label class change: ${visitCount()} detector visits (expected 0)`);
+            check(getComputedStyle(existing[4]).visibility === 'visible' &&
+                existing[4].getBoundingClientRect().height > 0, 'Ordinary cards stay visible');
+
+            const outsideObserver = card('<span>Suggested for you</span>');
+            const newFeed = document.createElement('main');
+            newFeed.append(outsideObserver);
+            feed.replaceWith(newFeed);
+            await flush();
+            check(!hidden(outsideObserver), 'Replacement feed is outside the original observer');
+            intervals.find(timer => timer.delay === 2000).callback();
+            check(hidden(outsideObserver), 'Periodic full scan still catches cards outside the observer');
+        } catch (error) {
+            check(false, error.stack);
+        }
+        const passed = checks.every(check => check.pass);
+        document.title = `${passed ? 'PASS' : 'FAIL'} — CleanGram feed fixture`;
+        document.querySelector('#results').textContent = checks
+            .map(({ pass, label }) => `${pass ? 'PASS' : 'FAIL'} ${label}`).join('\n');
+    });
+</script>
