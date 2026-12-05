@@ -8,7 +8,7 @@ Automate your YourUpload.com download experience with smart button detection and
 
 ### 🔄 Auto Download System
 - Automatic first-stage and final download button activation
-- Smart retry system with exponential backoff (5 attempts)
+- Automatic retries with a linearly increasing delay (up to 5 attempts)
 - Multi-page support (watch and download pages)
 - Real-time console logging feedback
 
@@ -17,10 +17,11 @@ Automate your YourUpload.com download experience with smart button detection and
 | Component | Implementation |
 |---------|----------|
 | Button Detection | Using constant selectors |
-| Retry Logic | 5 attempts with exponential backoff |
-| Version | 0.0.1 |
+| Retry Logic | 5 attempts with a delay of 500 ms × attempt number between tries |
 | Author | JJJ |
 | License | MIT |
+
+**Current Version: 0.0.1**
 
 ---
 
