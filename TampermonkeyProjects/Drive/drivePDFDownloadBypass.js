@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Drive PDF Download Bypass
 // @namespace    http://tampermonkey.net/
-// @version      0.1.0
+// @version      0.1.1
 // @description  PDF download bypass for Google Drive files automatically scrolling and capturing images to generate a PDF file for download.
 // @match        https://drive.google.com/file/d/*
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=google.com
@@ -108,6 +108,11 @@
         if (progressBar) progressBar.remove();
     };
 
+    const showExportFailure = reason => {
+        removeProgressUI();
+        alert(`${reason}\n\nIn your Drive file list, right-click the PDF and choose Download if available. If downloading is restricted, ask the owner for download permission or an authorized copy.`);
+    };
+
     // --- Global State ---
     let stopScrolling = false;
     let capturedImages = [];
@@ -193,8 +198,7 @@
             }
 
             if (imageCount === 0) {
-                alert("No images found. Please scroll manually through the PDF and try again.");
-                removeProgressUI();
+                showExportFailure("No pages were available to export.");
                 return;
             }
 
@@ -206,12 +210,10 @@
             removeProgressUI();
         } catch (error) {
             console.error("Error:", error);
-            updateProgressUI("An error occurred.");
-            await sleep(2000);
-            removeProgressUI();
+            showExportFailure("The PDF export failed.");
         }
     };
 
     // --- Register the Menu Command ---
     GM_registerMenuCommand("Download Full PDF", generatePDF, "d");
-})();  
+})();
