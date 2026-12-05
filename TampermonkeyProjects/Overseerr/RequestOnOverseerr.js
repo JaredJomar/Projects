@@ -1,14 +1,16 @@
 // ==UserScript==
 // @name         Request on Overseerr
 // @namespace    http://tampermonkey.net/
-// @version      0.0.1
+// @version      0.0.2
 // @description  Adds a button to request movies or TV shows directly on Overseerr from supported pages, and auto-fills search fields with the selected title.
 // @author       JJJ
 // @match        http://localhost:5055/*
 // @match        https://app.plex.tv/*
 // @match        http://127.0.0.1:32400/web/*
 // @icon         https://user-images.githubusercontent.com/1066576/125193232-b41d8900-e28e-11eb-801b-3b643f672536.png
-// @grant        none
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @grant        GM_registerMenuCommand
 // @license      MIT
 // ==/UserScript==
 
@@ -18,8 +20,8 @@
      * Configuration constants
      */
     const CONFIG = {
-        OVERSEERR_BASE_URL: 'http://localhost:5055',
-        OVERSEERR_SEARCH_URL: 'http://localhost:5055/search',
+        DEFAULT_BASE_URL: 'http://localhost:5055',
+        BASE_URL_KEY: 'overseerrBaseUrl',
         OVERSEERR_FAVICON: 'https://user-images.githubusercontent.com/1066576/125193232-b41d8900-e28e-11eb-801b-3b643f672536.png',
         OBSERVER_TIMEOUT: 1000,
         BUTTON_ID: 'overseerrRequestButton',
@@ -32,6 +34,34 @@
         REQUEST_BUTTON: `#${CONFIG.BUTTON_ID}`,
         SEARCH_INPUT: 'input[type="text"], input[placeholder*="search"], input[placeholder*="Search"]',
     };
+
+    function normalizeBaseUrl(value) {
+        const input = value.trim();
+        if (!/^https?:\/\/[^/\s]/i.test(input) || /[\\?#\u0000-\u001f\u007f]/.test(input)) return null;
+        try {
+            const url = new URL(input);
+            if (url.username || url.password) return null;
+            return url.href.replace(/\/+$/, '');
+        } catch {
+            return null;
+        }
+    }
+
+    function getBaseUrl() {
+        const saved = GM_getValue(CONFIG.BASE_URL_KEY, '');
+        return (typeof saved === 'string' && normalizeBaseUrl(saved)) || CONFIG.DEFAULT_BASE_URL;
+    }
+
+    function configureBaseUrl() {
+        const value = window.prompt('Overseerr base URL (leave blank to reset to localhost):', getBaseUrl());
+        if (value === null) return;
+        const baseUrl = value.trim() ? normalizeBaseUrl(value) : CONFIG.DEFAULT_BASE_URL;
+        if (!baseUrl) {
+            window.alert('Enter an absolute HTTP(S) base URL without credentials, a query, or a fragment.');
+            return;
+        }
+        GM_setValue(CONFIG.BASE_URL_KEY, baseUrl);
+    }
 
     /**
      * Utility functions
@@ -189,7 +219,7 @@
             event.preventDefault();
             const title = titleElement.textContent.trim();
             Utils.copyToClipboard(title);
-            window.open(`${CONFIG.OVERSEERR_SEARCH_URL}?query=${encodeURIComponent(title)}`, '_blank');
+            window.open(`${getBaseUrl()}/search?query=${encodeURIComponent(title)}`, '_blank', 'noopener');
         });
 
         if (lastActionButton && lastActionButton.parentNode === buttonContainer) {
@@ -240,6 +270,7 @@
      * Main app init
      */
     function init() {
+        GM_registerMenuCommand('Configure Overseerr URL', configureBaseUrl);
         if (window.location.pathname.startsWith('/search')) {
             autoFillSearch();
             return;
