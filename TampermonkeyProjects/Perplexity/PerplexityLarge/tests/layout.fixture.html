@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Perplexity Large Chat layout fixture</title>
+<style>
+    * { box-sizing: border-box; }
+    body { font: 16px system-ui; }
+    main { width: min(900px, 100%); }
+    .max-w-threadWidth { max-width: 400px; background: #dbeafe; }
+    .max-w-full { max-width: 100%; }
+    aside, figure { width: 240px; margin: 0; background: #fef3c7; }
+</style>
+<h1>Perplexity Large Chat layout</h1>
+<main>
+    <section class="max-w-threadWidth" id="thread">
+        Conversation
+        <figure class="max-w-full" id="attachment">Chat attachment</figure>
+    </section>
+    <aside class="max-w-full" id="panel">Unrelated panel</aside>
+</main>
+<pre id="result">Running…</pre>
+<script>
+    window.addEventListener('load', () => {
+        const ids = ['thread', 'attachment', 'panel'];
+        const widths = () => Object.fromEntries(ids.map(id =>
+            [id, document.getElementById(id).getBoundingClientRect().width]));
+        const before = widths();
+        const available = document.querySelector('main').getBoundingClientRect().width;
+        const script = document.createElement('script');
+        script.src = '../Perplexity%20Large%20Chat.js';
+        script.onload = () => {
+            const after = widths();
+            const pass = before.thread === Math.min(400, available)
+                && after.thread === available
+                && after.attachment === before.attachment && after.panel === before.panel;
+            document.getElementById('result').textContent =
+                JSON.stringify({ pass, before, after, available }, null, 2);
+            document.title = pass ? 'PASS: Scoped chat width' : 'FAIL: Scoped chat width';
+        };
+        document.head.append(script);
+    });
+</script>
+</html>
