@@ -9,6 +9,7 @@ Enhances the YouTube Save to playlist flow with dynamic search, reliable channel
 ### 🔍 Smart Playlist Search
 - Adds a live search field inside the Save to playlist dialog
 - Filters playlist items instantly while typing
+- Matches accented names even when the query omits accents
 - Includes a one-click clear action for fast reset
 
 ### 🤖 Reliable Channel Autofill
@@ -23,10 +24,18 @@ Enhances the YouTube Save to playlist flow with dynamic search, reliable channel
 
 ### ⚙️ Dialog Stability
 - Keeps the playlist dialog centered and width-stable
-- Re-applies layout constraints while the popup is open
+- Fits narrow windows without forcing a 700 px minimum
+- Cleans up layout, filtering, and pending autofill when the dialog closes
 - Resets stale search state when re-opening the dialog
 
 ## Version History
+
+### v0.0.5
+- Removes position polling and waits for delayed dialog content without recurring retries.
+- Limits card-channel autofill to the relevant popup, clears it on Escape or navigation, and falls back to the watch owner if the card has no channel name.
+- Preserves YouTube's own hidden rows when clearing search.
+- Accepts playlist names that also occur in the action menu and matches accents flexibly.
+- Centers the dialog with a responsive width capped at 700 px.
 
 ### v0.0.4
 - Kept search and clear-control interactions inside the playlist dialog so they do not trigger dialog dismissal
@@ -56,10 +65,12 @@ Enhances the YouTube Save to playlist flow with dynamic search, reliable channel
 - **Author**: JJJ
 - **License**: [MIT](https://choosealicense.com/licenses/mit/)
 
+Open the [browser regression fixture](../../tests/playlist-dialog.fixture.html) locally in Chrome and reload it at narrow and desktop widths. It runs against simulated YouTube dialogs and prints a pass or fail for each case without saving a playlist.
+
 ---
 
 <div align="center">
 <img src="https://www.google.com/s2/favicons?sz=64&domain=youtube.com" alt="YouTube Icon">
 
-**Current Version: 0.0.4**
+**Current Version: 0.0.5**
 </div>

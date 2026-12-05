@@ -1,0 +1,157 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Playlist Dialog Enhancer regression fixture</title>
+<body>
+<pre id="results">RUNNING</pre>
+<script>
+const pendingTimers = new Map();
+const intervals = new Set();
+const nativeTimeout = window.setTimeout.bind(window);
+const nativeClearTimeout = window.clearTimeout.bind(window);
+const nativeInterval = window.setInterval.bind(window);
+window.setTimeout = (callback, delay) => {
+    const id = nativeTimeout(() => {
+        pendingTimers.delete(id);
+        callback();
+    }, delay);
+    pendingTimers.set(id, delay);
+    return id;
+};
+window.clearTimeout = id => {
+    pendingTimers.delete(id);
+    nativeClearTimeout(id);
+};
+window.setInterval = (callback, delay) => {
+    intervals.add(delay);
+    return nativeInterval(callback, delay);
+};
+window.GM_addStyle = css => {
+    const style = document.createElement('style');
+    style.textContent = css;
+    document.head.append(style);
+};
+</script>
+<script src="../Youtube/YouTubePlaylistDialogEnhancer/YouTubePlaylistDialogEnhancer.js"></script>
+<script>
+const verdicts = [];
+const record = (label, condition) => {
+    verdicts.push(`${condition ? 'PASS' : 'FAIL'} ${label}`);
+    document.querySelector('#results').textContent = verdicts.join('\n');
+};
+const settle = (delay = 110) => new Promise(resolve => nativeTimeout(resolve, delay));
+const insert = (html, parent = document.body) => {
+    const template = document.createElement('template');
+    template.innerHTML = html;
+    const node = template.content.firstElementChild;
+    parent.append(node);
+    return node;
+};
+const row = name => `<toggleable-list-item-view-model>${name}</toggleable-list-item-view-model>`;
+const content = rows => `<div class="ytContextualSheetLayoutContentContainer">${rows}</div>`;
+const dropdown = (body, heading = 'Save to playlist') => insert(`
+    <div><tp-yt-iron-dropdown style="position:absolute;left:25px;width:850px"><yt-contextual-sheet-layout>
+        <yt-panel-header-view-model><h2>${heading}</h2></yt-panel-header-view-model>
+        ${body}
+    </yt-contextual-sheet-layout></tp-yt-iron-dropdown></div>`);
+const search = root => root.querySelector('.yt-playlist-search-input');
+const type = (root, query) => {
+    if (!search(root)) return;
+    search(root).value = query;
+    search(root).dispatchEvent(new Event('input', { bubbles: true }));
+};
+const visible = el => !el.hidden && getComputedStyle(el).display !== 'none';
+
+window.addEventListener('load', async () => {
+    const panel = dropdown(content(row('Música') + row('Rock') +
+        '<toggleable-list-item-view-model hidden style="display:none!important">Private</toggleable-list-item-view-model>'));
+    await settle();
+    record('playlist dialog gets a search box', !!search(panel));
+    const popup = panel.querySelector('tp-yt-iron-dropdown');
+    const bounds = popup.getBoundingClientRect();
+    record('dialog is centered with a responsive width capped at 700 px',
+        Math.abs(bounds.width - Math.min(700, innerWidth - 24)) < 2 && bounds.left >= 0 && bounds.right <= innerWidth &&
+        Math.abs((bounds.left + bounds.right) / 2 - innerWidth / 2) < 2);
+    type(panel, 'musica');
+    const [music, rock, privateRow] = panel.querySelectorAll('toggleable-list-item-view-model');
+    record('accent-insensitive search shows matching rows only', visible(music) && !visible(rock));
+    const late = insert(row('Jazz'), panel.querySelector('.ytContextualSheetLayoutContentContainer'));
+    await settle();
+    record('rows added during search inherit the filter without resetting the query', !visible(late) && search(panel)?.value === 'musica');
+    panel.querySelector('.yt-playlist-search-clear')?.click();
+    record('clear restores filtered rows without changing native visibility',
+        visible(rock) && privateRow.hidden && privateRow.style.display === 'none');
+    type(panel, 'rock');
+    popup.hidden = true;
+    await settle();
+    record('attribute-only close removes search and clears script filtering', !search(panel) && visible(rock) && visible(music));
+    popup.hidden = false;
+    await settle();
+    record('opening the same node again gives a fresh search', search(panel)?.value === '');
+    panel.style.display = 'none';
+    await settle();
+    record('hiding the ancestor also closes the search session', !search(panel));
+    panel.remove();
+    await settle();
+    record('closing does not leave a position polling interval', !intervals.has(50));
+
+    const labelCollision = dropdown(content(row('Share') + row('Download')));
+    await settle();
+    record('playlist names do not disqualify a valid dialog', !!search(labelCollision));
+    labelCollision.remove();
+    const menu = dropdown(content(row('Share') + row('Download')), 'More actions');
+    await settle();
+    record('generic action menu remains unchanged', !search(menu));
+    menu.remove();
+
+    const lateContent = dropdown(row('Rock'));
+    await settle();
+    const sheet = lateContent.querySelector('yt-contextual-sheet-layout');
+    insert(content(row('Pop')), sheet);
+    await settle();
+    record('late content initializes from its DOM arrival instead of recursive timers', !!search(lateContent));
+    lateContent.remove();
+    const incomplete = dropdown(row('Rock'));
+    await settle();
+    incomplete.remove();
+    await settle(420);
+    record('removed incomplete dialog does not leave a 200 ms retry', ![...pendingTimers.values()].includes(200));
+
+    const oldCard = insert('<ytd-video-renderer><a href="/@old">Old Channel</a><button aria-label="More actions">⋯</button></ytd-video-renderer>');
+    oldCard.querySelector('button').click();
+    const cardDialog = dropdown(content(row('Old Channel') + row('New Channel')));
+    await settle();
+    record('card menu still prefills the selected card channel', search(cardDialog)?.value === 'Old Channel');
+    cardDialog.remove();
+    window.dispatchEvent(new Event('yt-navigate-start'));
+    insert('<ytd-watch-metadata><div id="owner"><a href="/@new">New Channel</a></div></ytd-watch-metadata>');
+    const newDialog = dropdown(content(row('Old Channel') + row('New Channel')));
+    await settle();
+    record('navigation clears stale card context and uses the new channel', search(newDialog)?.value === 'New Channel');
+    newDialog.remove();
+    const create = insert('<yt-dialog-view-model><yt-create-playlist-dialog-form-view-model><textarea class="ytStandardsTextareaShapeTextarea"></textarea></yt-create-playlist-dialog-form-view-model></yt-dialog-view-model>');
+    await settle(180);
+    record('new playlist title still receives current channel', create.querySelector('textarea').value === 'New Channel');
+    create.remove();
+    const existingTitle = insert('<yt-dialog-view-model><yt-create-playlist-dialog-form-view-model><textarea class="ytStandardsTextareaShapeTextarea">Manual title</textarea></yt-create-playlist-dialog-form-view-model></yt-dialog-view-model>');
+    await settle(550);
+    record('autofill leaves an existing title intact', existingTitle.querySelector('textarea').value === 'Manual title');
+    existingTitle.remove();
+
+    oldCard.querySelector('button').click();
+    const cardMenu = dropdown(row('More'), 'More actions');
+    await settle();
+    cardMenu.querySelector('tp-yt-iron-dropdown').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    cardMenu.remove();
+    const unrelatedDialog = dropdown(content(row('Old Channel') + row('New Channel')));
+    await settle();
+    record('Escape dismisses the card context before another menu opens', search(unrelatedDialog)?.value === 'New Channel');
+    unrelatedDialog.remove();
+
+    const cardWithoutChannel = insert('<ytd-video-renderer><button aria-label="More actions">⋯</button></ytd-video-renderer>');
+    cardWithoutChannel.querySelector('button').click();
+    const fallbackDialog = dropdown(content(row('New Channel')));
+    await settle();
+    record('a card without a channel name falls back to the watch owner', search(fallbackDialog)?.value === 'New Channel');
+    document.body.dataset.finished = 'true';
+}, { once: true });
+</script>
