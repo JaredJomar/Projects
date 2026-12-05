@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name           YouTube Enchantments
 // @namespace      http://tampermonkey.net/
-// @version        0.8.6
+// @version        0.8.7
 // @description    Automatically likes videos of channels you're subscribed to, scrolls down on Youtube with a toggle button, and bypasses the AdBlock ban.
 // @author         JJJ
 // @match          https://www.youtube.com/*
@@ -1191,6 +1191,7 @@
                 
                 if (newUrl !== currentUrl) {
                     this.navigationManager.updateCurrentUrl(newUrl);
+                    this.scrollManager.stop();
                     this.autoLikeManager.restartBackgroundCheck();
                     this.autoLikeManager.observeLikeButtonReady();
                 }
