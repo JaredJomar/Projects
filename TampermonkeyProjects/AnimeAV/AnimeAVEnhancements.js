@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AnimeAV Auto Server Selector
 // @namespace    http://tampermonkey.net/
-// @version      0.0.1
+// @version      0.0.2
 // @description  Automatically selects the preferred language and video server on AnimeAV
 // @author       JJJ
 // @match        https://animeav1.com/media/*/*
@@ -17,6 +17,9 @@
     const SERVER_KEY = 'animeav_preferred_server';
     const DEFAULTS = { language: 'SUB', server: 'HLS' };
     let currentPage = window.location.href;
+    let lastButtons = [];
+    let previousButtons = [];
+    let selectionHandled = false;
 
     const readPreference = (key, allowed, fallback) => {
         const value = localStorage.getItem(key);
@@ -43,25 +46,9 @@
         ).filter(Boolean))];
     }
 
-    function activateButton(button) {
-        ['mousedown', 'mouseup', 'click'].forEach(type => {
-            button.dispatchEvent(new MouseEvent(type, {
-                bubbles: true,
-                cancelable: true,
-                view: window
-            }));
-        });
-    }
-
-    function clearEpisodeSelection() {
-        document.querySelectorAll('[data-animeav-selected="true"]').forEach(button => {
-            delete button.dataset.animeavSelected;
-        });
-    }
-
-    function findPreferredButton() {
+    function findPreferredButton(rows) {
         const preferences = getPreferences();
-        const row = getLanguageRows().find(item => {
+        const row = rows.find(item => {
             const label = [...item.children].find(child => child.tagName === 'SPAN');
             return label?.textContent.trim().toUpperCase() === preferences.language;
         });
@@ -70,44 +57,32 @@
         const buttons = [...row.querySelectorAll('button')];
         return buttons.find(button =>
             button.textContent.trim().toLowerCase() === preferences.server.toLowerCase()
-        ) || buttons[0] || null;
+        );
     }
 
-    function selectPreferredOption() {
-        const button = findPreferredButton();
-        if (!(button instanceof HTMLElement)) return;
-        if (button.classList.contains('bg-main')) {
-            button.dataset.animeavSelected = 'true';
-            return;
+    function getCurrentRows() {
+        if (window.location.href !== currentPage) {
+            currentPage = window.location.href;
+            previousButtons = lastButtons;
+            selectionHandled = false;
         }
-
-        button.dataset.animeavSelected = 'true';
-        activateButton(button);
-        requestAnimationFrame(() => {
-            if (button.isConnected && !button.classList.contains('bg-main')) {
-                delete button.dataset.animeavSelected;
-                activateButton(button);
-            }
-        });
-        console.log(`[AnimeAV] Selected ${getPreferences().language} / ${getPreferences().server}.`);
-    }
-
-    function resetEpisodeSelection() {
-        currentPage = window.location.href;
-        clearEpisodeSelection();
-        selectPreferredOption();
+        const rows = getLanguageRows();
+        lastButtons = rows.flatMap(row => [...row.querySelectorAll('button')]);
+        return rows;
     }
 
     function applyForCurrentPage() {
-        if (window.location.href !== currentPage) {
-            currentPage = window.location.href;
-            clearEpisodeSelection();
-        }
-        selectPreferredOption();
+        const rows = getCurrentRows();
+        if (selectionHandled) return;
+        const button = findPreferredButton(rows);
+        // Rows can be replaced independently after the URL changes.
+        if (!button || previousButtons.includes(button) || button.disabled) return;
+        selectionHandled = true;
+        if (!button.classList.contains('bg-main')) button.click();
     }
 
     function observeNavigation() {
-        const notifyNavigation = () => resetEpisodeSelection();
+        const notifyNavigation = () => applyForCurrentPage();
         const originalPushState = window.history.pushState;
         const originalReplaceState = window.history.replaceState;
 
@@ -147,10 +122,7 @@
         }
 
         const preferences = getPreferences();
-        const availableServers = getAvailableServers();
-        const selectedServer = availableServers.includes(preferences.server)
-            ? preferences.server
-            : availableServers[0] || preferences.server;
+        const availableServers = [...new Set([...getAvailableServers(), preferences.server])];
         const modal = document.createElement('div');
         modal.id = 'animeav-settings';
         modal.style.cssText = 'position:fixed;inset:0;z-index:999999;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.7);color:white;font-family:Arial,sans-serif;';
@@ -170,7 +142,7 @@
 
         const serverLabel = document.createElement('label');
         serverLabel.textContent = 'Video server';
-        const server = buildSelect('animeav-server', availableServers, selectedServer);
+        const server = buildSelect('animeav-server', availableServers, preferences.server);
 
         const save = document.createElement('button');
         save.type = 'button';
@@ -187,7 +159,9 @@
             localStorage.setItem(LANGUAGE_KEY, language.value);
             localStorage.setItem(SERVER_KEY, server.value);
             modal.remove();
-            selectPreferredOption();
+            if (language.value === preferences.language && server.value === preferences.server) return;
+            selectionHandled = false;
+            applyForCurrentPage();
         });
         cancel.addEventListener('click', () => modal.remove());
         modal.addEventListener('click', event => {
@@ -210,9 +184,15 @@
             }
         });
 
-        selectPreferredOption();
+        document.addEventListener('click', event => {
+            const button = event.target.closest?.('button');
+            if (!button) return;
+            getCurrentRows();
+            if (lastButtons.includes(button) && !previousButtons.includes(button)) selectionHandled = true;
+        }, true);
+        applyForCurrentPage();
         const observer = new MutationObserver(applyForCurrentPage);
-        observer.observe(document.body, { childList: true, subtree: true });
+        observer.observe(document.body, { childList: true, subtree: true, attributeFilter: ['disabled'] });
         observeNavigation();
     }
 
