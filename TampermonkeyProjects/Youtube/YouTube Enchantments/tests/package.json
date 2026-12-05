@@ -5,6 +5,7 @@
   "private": true,
   "scripts": {
     "test": "vitest run",
+    "test:browser": "node navigation.browser.mjs",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:verbose": "vitest run --reporter=verbose"
@@ -22,6 +23,7 @@
     "@testing-library/jest-dom": "^6.1.0",
     "@vitest/coverage-v8": "5.0.5",
     "jsdom": "^26.1.0",
+    "playwright": "1.65.1",
     "vitest": "5.0.5"
   }
 }
