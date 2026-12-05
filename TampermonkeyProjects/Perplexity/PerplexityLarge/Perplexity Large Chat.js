@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Perplexity Large Chat
 // @namespace    http://tampermonkey.net/
-// @version      0.1
+// @version      0.2
 // @description  Make the chat column wider on Perplexity
 // @author       JJJ
 // @match        https://www.perplexity.ai/*
@@ -53,9 +53,8 @@
         }
     }
 
-    /* Remove maximum width restrictions */
-    .max-w-threadWidth,
-    .max-w-full {
+    /* Remove the chat thread's maximum width restriction */
+    .max-w-threadWidth {
         max-width: none !important;
         width: 100% !important;
     }
