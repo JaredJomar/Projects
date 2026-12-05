@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Twitch Enhancements fixture</title>
+<body>
+  <div class="video-player">
+    <button type="button" aria-label="Theater Mode (alt+t)">Theater Mode</button>
+    <output>Normal view</output>
+  </div>
+  <script>
+    const player = document.querySelector('.video-player');
+    player.querySelector('button').addEventListener('click', () => {
+      const enabled = player.classList.toggle('theater-mode');
+      player.querySelector('output').textContent = enabled ? 'Theater view' : 'Normal view';
+    });
+
+    window.GM_getValue = (key, fallback) => JSON.parse(localStorage.getItem(key)) ?? fallback;
+    window.GM_setValue = (key, value) => localStorage.setItem(key, JSON.stringify(value));
+    window.GM_registerMenuCommand = (label, callback) => {
+      const button = document.createElement('button');
+      button.textContent = label;
+      button.addEventListener('click', callback);
+      document.body.append(button);
+    };
+  </script>
+  <script src="/TwitchEnhancements.js"></script>
+</body>
+</html>
