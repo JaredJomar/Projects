@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Netflix Enchantments
 // @namespace    http://tampermonkey.net/
-// @version      0.4.6
+// @version      0.4.7
 // @description  Enhancements for Netflix video player: skip intro, skip outro, and more.
 // @author       JJJ
 // @match        https://www.netflix.com/*
@@ -208,13 +208,6 @@
     }
   }
 
-  function clickButton(selector) {
-    const button = document.querySelector(selector);
-    if (button) {
-      button.click();
-    }
-  }
-
   function enterFullscreen() {
     if (!document.fullscreenElement) {
       document.documentElement.requestFullscreen();
@@ -241,20 +234,105 @@
     });
   }
 
-  function handleSkipActions() {
+  let activePlayer = null;
+  let playback = null;
+  const outroClasses = SELECTORS.skipOutroButton.slice(1).split('.');
+  const isWatchPage = () => location.pathname.startsWith('/watch/');
+  const isPlayer = node => node?.isConnected && node.matches(SELECTORS.fullscreenView);
+
+  function handleSkipActions(player, records = [], recheck = false) {
+    const path = location.pathname;
+    function clickButton(enabled, selector) {
+      if (!enabled || player !== activePlayer || !isPlayer(player) ||
+          !isWatchPage() || location.pathname !== path) return;
+      const button = player.querySelector(selector);
+      if (!button) return;
+      const previous = playback.clicked.get(button);
+      if (recheck && !previous?.updated) return;
+      if (previous?.actions.has(selector)) {
+        // A recycled control can update on either side of the episode URL change.
+        previous.updated ||= records.some(({ target, addedNodes, type, attributeName, oldValue }) => {
+          if (type !== 'attributes') {
+            return button.contains(target) || Array.from(addedNodes).some(node => node.contains(button));
+          }
+          if (target !== button) return false;
+          if (attributeName !== 'class') return true;
+          const oldClasses = oldValue?.split(/\s+/) ?? [];
+          return selector === SELECTORS.skipOutroButton && !outroClasses.every(name => oldClasses.includes(name));
+        });
+        if (previous.path === path || !previous.updated) return;
+      }
+      if (button.matches(':disabled')) return;
+      const actions = previous?.path === path ? previous.actions : new Set();
+      actions.add(selector);
+      playback.clicked.set(button, { path, actions, updated: false });
+      button.click();
+    }
+    clickButton(CONFIG.enableSkipRecap, SELECTORS.skipRecapButton);
+    clickButton(CONFIG.enableSkipIntro, SELECTORS.skipIntroButton);
+    clickButton(CONFIG.enableSkipOutro, SELECTORS.skipOutroButton);
+  }
+
+  const playerObserver = new MutationObserver(records => {
+    const player = activePlayer;
+    // A player can be replaced in the same mutation batch as a control update.
+    queueMicrotask(() => {
+      if (player !== activePlayer) return;
+      if (isPlayer(player)) handleSkipActions(player, records);
+      else syncPlayer();
+    });
+  });
+
+  function findPlayer(root) {
+    const { retired } = playback;
+    if (root.matches?.(SELECTORS.fullscreenView) && !retired.has(root)) return root;
+    return Array.from(root.querySelectorAll(SELECTORS.fullscreenView))
+      .find(player => !retired.has(player)) ?? null;
+  }
+
+  function syncPlayer(records = []) {
+    let player = null;
+    const watching = isWatchPage();
+    const pathChanged = playback && playback.path !== location.pathname;
+    if (watching !== Boolean(playback)) observePage(watching);
+    if (watching) {
+      playback ??= { retired: new WeakSet(), clicked: new WeakMap() };
+      playback.path = location.pathname;
+      player = isPlayer(activePlayer) ? activePlayer : findPlayer(document);
+      for (const { target, addedNodes, type } of records) {
+        if (activePlayer?.contains(target)) continue;
+        if (type === 'attributes') {
+          if (isPlayer(target) && !playback.retired.has(target)) player = target;
+          continue;
+        }
+        for (const node of addedNodes) {
+          if (node.nodeType !== Node.ELEMENT_NODE || !node.isConnected) continue;
+          const addedPlayer = findPlayer(node);
+          if (addedPlayer) player = addedPlayer;
+        }
+      }
+    } else {
+      playback = null;
+    }
+    if (player === activePlayer) {
+      if (player && pathChanged) handleSkipActions(player, [], true);
+      return;
+    }
+
+    if (watching && isPlayer(activePlayer)) playback.retired.add(activePlayer);
+    playerObserver.disconnect();
+    activePlayer = player;
+    if (!player) return;
+
+    playerObserver.observe(player, {
+      childList: true, subtree: true, attributes: true, attributeOldValue: true,
+      attributeFilter: ['class', 'data-uia', 'disabled'],
+    });
+    handleSkipActions(player);
+  }
+
+  function handlePageActions() {
     try {
-      if (CONFIG.enableSkipRecap) {
-        clickButton(SELECTORS.skipRecapButton);
-      }
-
-      if (CONFIG.enableSkipIntro) {
-        clickButton(SELECTORS.skipIntroButton);
-      }
-
-      if (CONFIG.enableSkipOutro) {
-        clickButton(SELECTORS.skipOutroButton);
-      }
-
       if (document.querySelector(SELECTORS.fullscreenView)) {
         enterFullscreen();
       }
@@ -271,8 +349,20 @@
     }
   }
 
-  const observer = new MutationObserver(handleSkipActions);
-  observer.observe(document.body, { childList: true, subtree: true });
+  const pageObserver = new MutationObserver(records => {
+    syncPlayer(records);
+    if (records.some(({ type }) => type === 'childList')) handlePageActions();
+  });
+  function observePage(watching) {
+    pageObserver.observe(document.body, watching
+      ? { childList: true, subtree: true, attributeFilter: ['class'] }
+      : { childList: true, subtree: true });
+  }
+  observePage(false);
+  const onNavigation = () => syncPlayer();
+  window.navigation?.addEventListener('currententrychange', onNavigation);
+  window.addEventListener('popstate', onNavigation);
+  syncPlayer();
 
   GM_registerMenuCommand('Netflix Enchantments Settings', createSettingsDialog);
 
