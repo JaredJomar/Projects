@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Serieslan Enhancements
 // @namespace    http://tampermonkey.net/
-// @version      0.0.1
+// @version      0.0.2
 // @description  Select video provider option automatically and change the background color of the page to improve visibility and reduce eye strain
 // @author       JJJ
 // @match        https://serieslan.com/*
@@ -166,10 +166,18 @@
         createCustomMenu();
 
         document.addEventListener('keydown', function (event) {
-            if (event.key === 'F2') {
-                console.log('F2 key pressed');
-                toggleMenu();
+            if (event.key !== 'F2' || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+                return;
             }
+
+            const target = event.target;
+            if (target instanceof Element && (target.isContentEditable ||
+                target.closest(`input, textarea, select, option, ${CLASS_SELECTOR}`))) {
+                return;
+            }
+
+            console.log('F2 key pressed');
+            toggleMenu();
         });
 
         setTimeout(autoSelectOption, 100); // Delay execution to allow page load
