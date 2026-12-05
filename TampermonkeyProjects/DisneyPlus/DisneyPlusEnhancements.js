@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Disney Plus Enchantments
 // @namespace    http://tampermonkey.net/
-// @version      0.6.4
+// @version      0.6.5
 // @description  Enhancements for Disney Plus video player: auto fullscreen, skip intro, skip credits, and more.
 // @author       JJJ
 // @match        https://www.disneyplus.com/*
@@ -49,12 +49,9 @@
     ]
   };
 
-  const ACTIONS = {
-    SKIP_INTRO: 'skip-intro'
-  };
+  const SKIP_OVERLAY_SELECTOR = '.skip-overlay, skip-overlay, [data-testid="skip-overlay"]';
 
   const CONSTANTS = {
-    CLICK_DELAY: 100,
     ENHANCEMENTS_DEBOUNCE_MS: 120,
     SKIP_RETRY_INTERVAL_MS: 100,
     AUTOPLAY_RETRY_INTERVAL_MS: 500,
@@ -64,7 +61,7 @@
     AUTO_FULLSCREEN_COOLDOWN_MS: 10000
   };
 
-  let lastSkipClickTime = 0;
+  let skipPlayback;
   let autoPlayOverlayFirstSeenTime = 0;
   let lastAutoPlayClickTime = 0;
   let enhancementsDebounceTimer = null;
@@ -443,8 +440,8 @@
     return collectShadowMatches(document, 'video').find(isElementVisible);
   }
 
-  function wakePlayerControls() {
-    const target = getVisibleVideo() || document.querySelector('main') || document.body;
+  function wakePlayerControls(video) {
+    const target = video || document.querySelector('main') || document.body;
     if (!target) return;
 
     const eventView = getEventView(target);
@@ -528,20 +525,6 @@
     return null;
   }
 
-  function clickButton(actionOrSelectors) {
-    if (actionOrSelectors === ACTIONS.SKIP_INTRO) {
-      const button = findSkipIntroButton();
-      if (button) handleSkipIntroButton(button);
-      else debugSkipClick('skip button not found');
-      return;
-    }
-
-    const button = findVisibleElement(actionOrSelectors);
-    if (button) {
-      clickElement(button);
-    }
-  }
-
   function clickElement(element) {
     const clicked = new Set();
 
@@ -581,7 +564,7 @@
     return targets;
   }
 
-  function dispatchClickSequence(element) {
+  function dispatchClickSequence(element, repeatClick = true) {
     if (typeof element.scrollIntoView === 'function') {
       element.scrollIntoView({ block: 'center', inline: 'center' });
     }
@@ -618,7 +601,7 @@
       element.dispatchEvent(new eventView.MouseEvent('mouseup', eventOptions));
       element.dispatchEvent(new eventView.MouseEvent('click', eventOptions));
     }
-    if (typeof element.click === 'function') {
+    if ((repeatClick || typeof eventView.MouseEvent !== 'function') && typeof element.click === 'function') {
       element.click();
     }
   }
@@ -627,16 +610,49 @@
     return (element.ownerDocument && element.ownerDocument.defaultView) || window;
   }
 
-  function handleSkipIntroButton(button) {
-    const currentTime = Date.now();
-    if (currentTime - lastSkipClickTime < CONSTANTS.CLICK_DELAY) return;
-
-    const buttonText = getButtonText(button);
-    if (isValidSkipElement(button, buttonText)) {
-      debugSkipClick('clicking skip button', button);
-      clickElement(button);
-      lastSkipClickTime = currentTime;
+  function attemptSkipIntro() {
+    if (!isPlaybackRouteActive()) {
+      skipPlayback = undefined;
+      return;
     }
+    if (!CONFIG.enableSkipIntro) return;
+
+    const path = window.location.pathname;
+    const video = getVisibleVideo();
+    const source = video?.currentSrc;
+    wakePlayerControls(video);
+    const button = findSkipIntroButton();
+    const control = button && (getClosestComposed(button, SKIP_OVERLAY_SELECTOR) || button);
+    const sourceChanged = source && skipPlayback?.source && skipPlayback.source !== source;
+    // SPA navigation can run before the outgoing episode's overlay is removed.
+    if (skipPlayback && skipPlayback.path !== path && skipPlayback.video === video &&
+        !sourceChanged && skipPlayback.controls.has(control)) return;
+    if (!skipPlayback || skipPlayback.path !== path || skipPlayback.video !== video || sourceChanged) {
+      skipPlayback = { path, video, source, controls: new WeakSet(), actions: new Set() };
+    }
+    // The first source can arrive after the controls have already appeared.
+    if (source) skipPlayback.source = source;
+    if (!button) {
+      debugSkipClick('skip button not found');
+      return;
+    }
+    const buttonText = getButtonText(button);
+    if (!isValidSkipElement(button, buttonText)) return;
+    const label = (button.textContent || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    const ariaLabel = (button.getAttribute('aria-label') || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    const action = getSkipAction(label) || getSkipAction(ariaLabel) || label || ariaLabel;
+    skipPlayback.controls.add(control);
+    if (skipPlayback.actions.has(action)) return;
+    // Mark before dispatch so reentrant callbacks cannot activate the same control.
+    skipPlayback.actions.add(action);
+    debugSkipClick('clicking skip button', button);
+    dispatchClickSequence(getClickableElement(button), false);
+  }
+
+  function getSkipAction(label) {
+    if (/\b(?:intro|introduction|introducci[oó]n)\b/.test(label)) return 'intro';
+    if (/\b(?:recap|resumen)\b/.test(label)) return 'recap';
+    return '';
   }
 
   function debugSkipClick(message, element) {
@@ -650,7 +666,7 @@
   }
 
   function isValidSkipElement(button, buttonText) {
-    return isValidSkipButton(buttonText) || Boolean(getClosestComposed(button, '.skip-overlay, skip-overlay, [data-testid="skip-overlay"]'));
+    return isValidSkipButton(buttonText) || Boolean(getClosestComposed(button, SKIP_OVERLAY_SELECTOR));
   }
 
   function isValidSkipButton(buttonText) {
@@ -776,10 +792,7 @@
         maintainFullscreen();
       }
 
-      if (CONFIG.enableSkipIntro) {
-        wakePlayerControls();
-        clickButton(ACTIONS.SKIP_INTRO);
-      }
+      attemptSkipIntro();
 
       if (CONFIG.enableAutoPlayNext) {
         attemptAutoPlay();
@@ -813,12 +826,7 @@
 
   logAutoPlayDebugStartup();
 
-  setInterval(() => {
-    if (CONFIG.enableSkipIntro) {
-      wakePlayerControls();
-      clickButton(ACTIONS.SKIP_INTRO);
-    }
-  }, CONSTANTS.SKIP_RETRY_INTERVAL_MS);
+  setInterval(attemptSkipIntro, CONSTANTS.SKIP_RETRY_INTERVAL_MS);
 
   setInterval(() => {
     attemptAutoPlay();
