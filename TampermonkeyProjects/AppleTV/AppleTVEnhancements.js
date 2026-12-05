@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Apple TV Enhancements
 // @namespace    http://tampermonkey.net/
-// @version      0.0.1
+// @version      0.0.2
 // @description  Enhancements for Apple TV video player: auto Fullscreen, skip intro, skip credits, and more.
 // @author       JJJ
 // @match        https://tv.apple.com/*
@@ -14,11 +14,9 @@
 // ==/UserScript==
 
 (function () {
-    const Max_Skip_Attempts = 5;
-    let skipRecapAttempts = 0;
-    let skipIntroAttempts = 0;
-    let nextEpisode = 0;
-    let nextEpisodeClickScheduled = false;
+    let activeVideo = null;
+    let playbackInterval = null;
+    let nextEpisodeTimeout = null;
 
     // Select elements on the page that we will interact with
     const skipRecapButtonSelector = '.skip-intro__button';
@@ -215,38 +213,10 @@
         }
     }
 
-    function sleep(ms) {
-        return new Promise(resolve => setTimeout(resolve, ms));
-    }
-
-    async function skipRecap() {
-        function clickSkipButton(buttonSelector) {
-            const selectors = Array.isArray(buttonSelector) ? buttonSelector : [buttonSelector];
-            const skipButton = selectors
-                .map(selector => document.querySelector(selector))
-                .find(Boolean);
-
-            if (skipButton) {
-                skipButton.click();
-            }
-        }
-
-        clickSkipButton(skipRecapButtonSelector);
-    }
-
-    async function skipIntroAndOutro() {
-        skipIntroAttempts = 0;
-        nextEpisode = 0;
-
-        function clickSkipButton(buttonSelector) {
-            const selectors = Array.isArray(buttonSelector) ? buttonSelector : [buttonSelector];
-            const skipButton = selectors
-                .map(selector => document.querySelector(selector))
-                .find(Boolean);
-
-            if (skipButton) {
-                skipButton.click();
-            }
+    function checkPlaybackControls() {
+        if (!isPlaying(activeVideo)) {
+            stopPlaybackChecks(activeVideo?.ended);
+            return;
         }
 
         function findPlayNextEpisodeButton() {
@@ -277,40 +247,32 @@
             }
         }
 
-        const enableSkipRecap = GM_getValue('enableSkipRecap', true);
-        if (enableSkipRecap) {
-            clickSkipButton(skipRecapButtonSelector);
-            skipRecapAttempts++;
+        const recapButton = GM_getValue('enableSkipRecap', true)
+            ? document.querySelector(skipRecapButtonSelector) : null;
+        recapButton?.click();
+
+        if (GM_getValue('enableSkipIntro', true)) {
+            const introButton = skipIntroButtonSelector.map(selector => document.querySelector(selector)).find(Boolean);
+            if (introButton !== recapButton) introButton?.click();
         }
 
-        const enableSkipIntro = GM_getValue('enableSkipIntro', true);
-        if (enableSkipIntro) {
-            clickSkipButton(skipIntroButtonSelector);
-            skipIntroAttempts++;
-        }
-
-        const enableNextEpisode = GM_getValue('enableNextEpisode', true);
-        if (enableNextEpisode) {
-            const nextEpisodeButton = document.querySelector(nextEpisodeButtonSelector) || findPlayNextEpisodeButton();
-
-            if (nextEpisodeButton && !nextEpisodeClickScheduled) {
-                nextEpisodeClickScheduled = true;
-                setTimeout(() => {
-                    const nextEpisodeButton = document.querySelector(nextEpisodeButtonSelector) || findPlayNextEpisodeButton();
-
-                    if (nextEpisodeButton) {
-                        nextEpisodeButton.click();
+        const getNextEpisodeButton = () => document.querySelector(nextEpisodeButtonSelector) || findPlayNextEpisodeButton();
+        const nextEpisodeButton = GM_getValue('enableNextEpisode', true) && getNextEpisodeButton();
+        if (!nextEpisodeButton) {
+            clearNextEpisodeTimeout();
+        } else if (nextEpisodeTimeout === null) {
+            nextEpisodeTimeout = setTimeout(() => {
+                nextEpisodeTimeout = null;
+                let button;
+                if (GM_getValue('enableNextEpisode', true)) {
+                    if (isPlaying(activeVideo)) button = getNextEpisodeButton();
+                    else if (activeVideo?.isConnected && activeVideo.ended && nextEpisodeButton.isConnected) {
+                        button = nextEpisodeButton;
                     }
-
-                    nextEpisodeClickScheduled = false;
-                }, 5000);
-            }
-
-            if (!nextEpisodeButton) {
-                nextEpisodeClickScheduled = false;
-            }
-
-            nextEpisode++;
+                }
+                if (playbackInterval === null) stopPlaybackChecks();
+                button?.click();
+            }, 5000);
         }
 
         const enableFullscreen = GM_getValue('enableFullscreen', true);
@@ -319,8 +281,49 @@
         }
     }
 
-    setInterval(skipRecap, 1000);
-    setInterval(skipIntroAndOutro, 1000);
+    function isPlaying(video) {
+        return video?.isConnected && !video.paused && !video.ended && video.readyState >= 3;
+    }
+
+    function clearNextEpisodeTimeout() {
+        clearTimeout(nextEpisodeTimeout);
+        nextEpisodeTimeout = null;
+    }
+
+    const playerRemovalObserver = new MutationObserver(() => {
+        if (!activeVideo?.isConnected) stopPlaybackChecks();
+    });
+
+    function stopPlaybackChecks(finishEpisode = false) {
+        clearInterval(playbackInterval);
+        playbackInterval = null;
+        // A natural end may finish an armed click without scanning for a new control.
+        if (finishEpisode && activeVideo?.isConnected && nextEpisodeTimeout !== null) return;
+        clearNextEpisodeTimeout();
+        playerRemovalObserver.disconnect();
+        activeVideo = null;
+    }
+
+    function startPlaybackChecks(video) {
+        if (!isPlaying(video) || (video === activeVideo && playbackInterval !== null)) return;
+        stopPlaybackChecks();
+        activeVideo = video;
+        playerRemovalObserver.observe(document, { childList: true, subtree: true });
+        playbackInterval = setInterval(checkPlaybackControls, 1000);
+    }
+
+    // Media events do not bubble. Capture them for videos mounted after navigation.
+    document.addEventListener('playing', ({ target }) => {
+        if (target.tagName === 'VIDEO') startPlaybackChecks(target);
+    }, true);
+    for (const type of ['pause', 'waiting', 'ended', 'emptied']) {
+        document.addEventListener(type, ({ target }) => {
+            if (target === activeVideo) {
+                stopPlaybackChecks((type === 'pause' || type === 'ended') && target.ended);
+            }
+        }, true);
+    }
+    startPlaybackChecks(Array.from(document.querySelectorAll('video')).find(isPlaying));
 
     GM_registerMenuCommand('Apple TV Enchantments', showSettingsDialog);
 

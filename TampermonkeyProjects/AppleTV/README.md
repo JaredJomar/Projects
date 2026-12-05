@@ -10,7 +10,7 @@ Automate common Apple TV playback actions, including skipping segments, starting
 - Automatically skips recaps and intros when available
 - Starts the next episode when the next-episode control appears
 - Can automatically enter fullscreen
-- Rechecks the player for available playback actions
+- Checks for playback actions only while video is playing
 
 ### ⚙️ Playback Settings
 - Toggle recap skipping, intro skipping, next episode, and fullscreen separately
@@ -31,6 +31,9 @@ The settings dialog lets you enable or disable recap skipping, intro skipping, n
 
 ## Version History
 
+### v0.0.2
+- Stops playback checks when video is not playing and cancels pending next-episode clicks when the player is removed
+
 ### v0.0.1
 - Adds playback skipping, next-episode playback, fullscreen, and configurable settings
 
@@ -44,5 +47,5 @@ The settings dialog lets you enable or disable recap skipping, intro skipping, n
 <div align="center">
 <img src="https://www.google.com/s2/favicons?sz=64&domain=tv.apple.com" alt="Apple TV Icon">
 
-**Current Version: 0.0.1**
+**Current Version: 0.0.2**
 </div>
