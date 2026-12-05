@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Prime Video Enchantments
 // @namespace    http://tampermonkey.net/
-// @version      0.2.4
+// @version      0.2.5
 // @description  Enhancements for Prime Video player: auto Fullscreen, skip intro, skip credits, and more.
 // @author       JJJ
 // @match        https://www.amazon.com/gp/video/*
@@ -35,10 +35,14 @@
         skipIntro: false
     };
 
+    let settingsReturnFocus;
+
     function showSettingsDialog() {
+        if (document.getElementById('primeVideoEnchantmentsDialog')) return;
+
         const dialogHTML = `
-        <div id="primeVideoEnchantmentsDialog" class="dpe-dialog">
-            <h3>Prime Video Enchantments</h3>
+        <div id="primeVideoEnchantmentsDialog" class="dpe-dialog" role="dialog" aria-labelledby="primeVideoSettingsTitle" tabindex="-1">
+            <h3 id="primeVideoSettingsTitle">Prime Video Enchantments</h3>
             <div class="dpe-toggle-container" title="Automatically skip episode recaps">
                 <label class="dpe-toggle">
                     <input type="checkbox" id="enableSkipRecap" ${config.enableSkipRecap ? 'checked' : ''}>
@@ -173,19 +177,24 @@
 
         const dialogWrapper = document.createElement('div');
         dialogWrapper.innerHTML = styleSheet + dialogHTML;
-        document.body.appendChild(dialogWrapper);
+        const fullscreen = document.fullscreenElement;
+        // The overlay must be inside a fullscreen player to remain interactive.
+        const mount = fullscreen && fullscreen !== document.documentElement &&
+            fullscreen.querySelector('.rendererContainer video') ? fullscreen : document.body;
+        settingsReturnFocus = document.activeElement;
+        mount.appendChild(dialogWrapper);
 
         document.getElementById('saveSettingsButton').addEventListener('click', saveAndCloseSettings);
         document.getElementById('cancelSettingsButton').addEventListener('click', closeSettingsDialog);
+        document.getElementById('primeVideoEnchantmentsDialog').focus({ preventScroll: true });
     }
 
     function closeSettingsDialog() {
         const dialog = document.getElementById('primeVideoEnchantmentsDialog');
         if (dialog) {
-            dialog.remove();
-            if (document.fullscreenElement) {
-                document.exitFullscreen();
-            }
+            dialog.parentElement.remove();
+            if (settingsReturnFocus?.isConnected) settingsReturnFocus.focus({ preventScroll: true });
+            settingsReturnFocus = null;
         }
     }
 
@@ -248,21 +257,34 @@
 
     GM_registerMenuCommand('Prime Video Enchantments', showSettingsDialog);
 
-    let isSettingsDialogOpen = false;
-
-    function toggleSettingsDialog() {
-        isSettingsDialogOpen = !isSettingsDialogOpen;
-        if (isSettingsDialogOpen) {
-            showSettingsDialog();
-        } else {
-            closeSettingsDialog();
-        }
-    }
-
     document.addEventListener('keyup', (event) => {
-        if (event.key === 'F2') {
-            toggleSettingsDialog();
-        } else if (event.key === 'Escape') {
+        if (event.key !== 'F2' && event.key !== 'Escape') return;
+        if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+
+        const target = event.target;
+        const origin = event.composedPath()[0];
+        if (!(target instanceof Element) || origin.isContentEditable ||
+            origin.closest?.('input:not([type="checkbox"]), textarea, select, [role="textbox"], [role="searchbox"], [role="combobox"]')) return;
+
+        const pageTarget = target === document.body || target === document.documentElement;
+        const dialog = document.getElementById('primeVideoEnchantmentsDialog');
+        if (dialog && (pageTarget || dialog.contains(target))) {
+            closeSettingsDialog();
+            return;
+        }
+
+        // Prime can add the player on a detail page without navigating.
+        if (!/^\/(?:.*\/)?gp\/video\//.test(location.pathname)) return;
+        const player = [...document.querySelectorAll('.rendererContainer')].find(container =>
+            container.querySelector('video') && container.checkVisibility({ visibilityProperty: true, opacityProperty: true }));
+        if (!player || (!pageTarget && !player.contains(target))) return;
+
+        const fullscreen = document.fullscreenElement;
+        const fullscreenCanHostSettings = fullscreen?.contains(player);
+        if (event.key === 'F2' && !dialog) {
+            if (!fullscreen || fullscreenCanHostSettings) showSettingsDialog();
+        } else if (event.key === 'Escape' && !dialog && fullscreen &&
+            (fullscreenCanHostSettings || player.contains(fullscreen))) {
             document.exitFullscreen();
         }
     });
