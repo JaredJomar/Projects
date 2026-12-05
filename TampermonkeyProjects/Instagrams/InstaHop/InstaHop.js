@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         InstaHop 
 // @namespace    http://tampermonkey.net/
-// @version      0.0.1
+// @version      0.0.2
 // @description  Switch Instagram accounts with improved UI + Account management (add, edit, delete)
 // @author       JJJ
 // @match        https://*.instagram.com/*
@@ -338,11 +338,11 @@
     }
 
     function getCurrentUsername() {
-        const profile = document.querySelector('a[href^="/"][href$="/"]')
-        return profile ? profile.getAttribute("href").slice(1, -1) : null
+        const profile = document.querySelector('a[aria-label="Profile" i][href], a[aria-label="Perfil" i][href]')
+        return profile?.getAttribute("href").match(/^\/([\w.]+)\/?$/)?.[1] ?? null
     }
 
-    function clickSwitchButton() {
+    function findSwitchButton() {
         log("Looking for switch button")
         const buttons = document.querySelectorAll('div[role="button"][tabindex="0"]')
         log(`Found ${buttons.length} potential button candidates`)
@@ -351,23 +351,15 @@
             const text = btn.textContent?.trim().toLowerCase()
             log(`Checking button text: "${text}"`)
             if (text === "switch" || text === "cambiar") {
-                log("Switch button found, clicking")
-                btn.click()
-                return true
+                return btn
             }
         }
         log("No switch button found")
-        return false
+        return null
     }
 
-    function fillLoginForm(username) {
-        const account = accounts.find((acc) => acc.username.toLowerCase() === username.toLowerCase())
-        if (!account) {
-            log(`Account ${username} not found in your accounts`)
-            showNotification(`Account ${username} not found in your accounts`)
-            return
-        }
-
+    function fillLoginForm(account) {
+        const { username } = account
         log(`Starting login process for ${username}`)
 
         // Function to find inputs with multiple strategies
@@ -597,30 +589,83 @@
         }
     }
 
-    function switchToAccount(username) {
-        const current = getCurrentUsername()
-        log(`Switching to account: ${username}, current user: ${current}`)
-        log(`Current path: ${window.location.pathname}`)
+    const switchKey = "instahop_switch"
+    const switchWindowMs = 30_000
 
-        if (window.location.pathname.startsWith("/accounts/login")) {
-            log("On login page, attempting to fill login form")
-            fillLoginForm(username)
-        } else if (window.location.pathname === "/") {
-            if (current?.toLowerCase() === username.toLowerCase()) {
-                log("Already logged in as requested user")
+    function pendingSwitch() {
+        return JSON.parse(sessionStorage.getItem(switchKey))
+    }
+
+    function isRecentSwitch(attempt) {
+        return Date.now() - attempt.started < switchWindowMs
+    }
+
+    function clearRecoveredSwitch(attempt, path) {
+        if (attempt?.phase !== "blocked" && attempt?.phase !== "native") return false
+
+        const current = getCurrentUsername()?.toLowerCase()
+        if (!current) return false
+        if (attempt.phase === "native") {
+            if (sessionNotice(path) || current !== attempt.username.toLowerCase()) return false
+        } else if (path !== "/" || !accounts.some((account) => account.username.toLowerCase() === current) ||
+            !findSwitchButton()) {
+            return false
+        }
+
+        sessionStorage.removeItem(switchKey)
+        return true
+    }
+
+    function recordSwitch(username, phase) {
+        sessionStorage.setItem(switchKey, JSON.stringify({ username, phase, started: Date.now() }))
+    }
+
+    function sessionNotice(path) {
+        if (/^\/accounts\/login(?:\/|$)/.test(path)) return "Instagram requires sign in before you can switch accounts."
+        if (/^\/(?:challenge|checkpoint)(?:\/|$)/.test(path)) return "Verify your Instagram session before you can switch accounts."
+        return null
+    }
+
+    function switchToAccount(username) {
+        const account = accounts.find((acc) => acc.username.toLowerCase() === username.toLowerCase())
+        if (!account) {
+            showNotification(`Account ${username} not found in your accounts`)
+            return
+        }
+
+        const path = window.location.pathname
+        const notice = sessionNotice(path)
+        let pending = pendingSwitch()
+        if (clearRecoveredSwitch(pending, path)) pending = null
+        if (pending?.phase === "blocked" || (notice && (!path.startsWith("/accounts/login") ||
+            !account.usePassword || (pending && pending.phase !== "login")))) {
+            showNotification(notice || "Finish signing in to Instagram before you switch accounts.")
+            return
+        }
+        if (pending && isRecentSwitch(pending)) {
+            showNotification("An account switch is already in progress.")
+            return
+        }
+
+        if (notice) {
+            recordSwitch(username, "login")
+            fillLoginForm(account)
+        } else if (path === "/") {
+            if (getCurrentUsername()?.toLowerCase() === username.toLowerCase()) {
                 showNotification(`Already @${username}`)
-            } else if (!clickSwitchButton()) {
-                log("Switch button not found on homepage")
-                showNotification("Switch button not found.")
-            } else {
-                log("Clicked switch button, initiating account switch")
-                showNotification(`Switching to @${username}...`)
+                return
             }
+            const switchButton = findSwitchButton()
+            if (!switchButton) {
+                showNotification("Switch button not found.")
+                return
+            }
+            recordSwitch(username, "native")
+            switchButton.click()
+            showNotification(`Choose @${username} in Instagram’s account switcher.`)
         } else {
-            log("Not on login page or homepage, redirecting to homepage")
-            showNotification("Redirecting to homepage...")
-            GM_setValue("instahop_target_username", username)
-            window.location.href = "https://www.instagram.com/"
+            recordSwitch(username, "home")
+            window.location.href = "/"
         }
     }
 
@@ -890,7 +935,7 @@
         dropdown.id = "instahop-dropdown"
 
         button.onclick = () => {
-            dropdown.style.display = dropdown.style.display === "none" ? "block" : "none"
+            dropdown.style.display = dropdown.style.display === "block" ? "none" : "block"
             dropdown.innerHTML = ""
 
             // Add account items
@@ -946,21 +991,28 @@
         document.body.appendChild(container)
     }
 
-    // Check if we need to auto-login
-    function checkAutoLogin() {
-        if (window.location.pathname === "/" || window.location.pathname.startsWith("/accounts/login")) {
-            const targetUsername = GM_getValue("instahop_target_username", null)
-            if (targetUsername) {
-                GM_setValue("instahop_target_username", null) // Clear it
-                switchToAccount(targetUsername)
-            }
+    function resumeSwitch() {
+        const attempt = pendingSwitch()
+        if (!attempt) return
+
+        const path = window.location.pathname
+        const notice = sessionNotice(path)
+        if (notice && (attempt.phase === "home" || attempt.phase === "native")) {
+            recordSwitch(attempt.username, "blocked")
+            const exists = accounts.some((acc) => acc.username.toLowerCase() === attempt.username.toLowerCase())
+            showNotification(exists ? notice : `Account ${attempt.username} not found in your accounts`)
+        } else if (clearRecoveredSwitch(attempt, path)) {
+            return
+        } else if (path === "/" && attempt.phase === "home" && isRecentSwitch(attempt)) {
+            sessionStorage.removeItem(switchKey)
+            switchToAccount(attempt.username)
         }
     }
 
     // Initialize
     function init() {
         createUI()
-        checkAutoLogin()
+        resumeSwitch()
     }
 
     // Run on page load and when URL changes
@@ -973,8 +1025,11 @@
         if (url !== lastUrl) {
             lastUrl = url
             init()
+        } else {
+            const attempt = pendingSwitch()
+            if (attempt?.phase === "native") clearRecoveredSwitch(attempt, location.pathname)
         }
-    }).observe(document, { subtree: true, childList: true })
+    }).observe(document, { subtree: true, childList: true, attributeFilter: ["href", "aria-label"] })
 
     // Initial run
     init()

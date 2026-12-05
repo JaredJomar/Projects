@@ -1,0 +1,57 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>InstaHop offline switch fixture</title>
+<h1>InstaHop offline switch fixture</h1>
+<a id="profile" href="/current/" aria-label="Profile">Current profile</a>
+<div role="button" tabindex="0" id="native">Switch</div>
+<output id="count">0</output>
+<output id="last-notice"></output>
+<output id="form-lookups">0</output>
+<script>
+    const params = new URLSearchParams(location.search)
+    const scenario = params.get('case')
+    let clicks = 0
+    let formLookups = 0
+    const lookupCount = document.querySelector('#form-lookups')
+    const querySelector = document.querySelector.bind(document)
+    document.querySelector = selector => {
+        if (selector.startsWith('input') || selector === 'form') lookupCount.textContent = ++formLookups
+        return querySelector(selector)
+    }
+    const lastNotice = document.querySelector('#last-notice')
+    new MutationObserver(() => {
+        const notice = document.querySelector('#instahop-notice')?.textContent
+        if (notice && notice !== lastNotice.textContent) lastNotice.textContent = notice
+    }).observe(document.body, { childList: true })
+    document.querySelector('#native').onclick = () => {
+        document.querySelector('#count').textContent = ++clicks
+    }
+    if (['unavailable', 'login', 'late', 'intermediate', 'removed-login', 'manual'].includes(scenario)) document.querySelector('#native').remove()
+
+    const options = [{ username: 'current', displayName: 'Current', usePassword: scenario === 'removed-login' }]
+    if (!['removed', 'removed-login'].includes(scenario)) {
+        options.push({ username: 'target', displayName: 'Target',
+            usePassword: ['login', 'late', 'intermediate', 'manual', 'explore', 'complete'].includes(scenario) })
+    }
+    localStorage.setItem('instahop_accounts', JSON.stringify(options))
+    localStorage.removeItem('instahop_target_username')
+    sessionStorage.removeItem('instahop_switch')
+    if (['login', 'removed', 'late', 'intermediate', 'removed-login', 'explore'].includes(scenario)) {
+        const attempt = { username: 'target', phase: scenario === 'late' ? 'native' : 'home',
+            started: Date.now() - (scenario === 'late' ? 31_000 : 0) }
+        sessionStorage.setItem('instahop_switch', JSON.stringify(attempt))
+        localStorage.setItem('instahop_target_username', JSON.stringify(attempt.username))
+    }
+    if (['login', 'late', 'removed-login', 'manual'].includes(scenario)) {
+        history.replaceState(null, '', '/accounts/login/' + location.search)
+    } else if (scenario === 'intermediate' || scenario === 'explore') {
+        if (scenario === 'explore') {
+            const link = document.querySelector('#profile')
+            if (!params.has('labeled')) link.removeAttribute('aria-label')
+            link.href = '/explore/'
+            link.textContent = 'Explore'
+        }
+        history.replaceState(null, '', '/challenge/' + location.search)
+    }
+</script>
+<script src="/InstaHop.js"></script>
