@@ -28,17 +28,24 @@ Enhance your AnimeFLV experience with automatic video provider selection and imp
 
 | Key | Function |
 |-----|----------|
-| F2 | Open/close settings |
-| Page Up | Scroll to top |
+| F2 | Open/close the provider menu on an episode page, outside editable fields |
+
+On episode pages, the floating **Page Up** button scrolls to the top.
 
 ## Settings
 
-Access the settings panel (F2) to customize:
-- Default video provider
-- Navigation preferences
-- Interface options
+Use F2 on an episode page to choose a default video provider.
+
+## Regression test
+
+Run `node --test TampermonkeyProjects/AnimeFLV/tests/episode-lifecycle.test.mjs` from the repository root.
+Set `CHROMIUM_PATH` to your Chromium or Chrome executable if `chromium` is not on your PATH.
 
 ## Version History
+
+### v0.2.2
+- Keep provider selection, F2, and the Page Up button tied to the active episode.
+- Cancel pending selection when navigating or replacing providers, and ignore F2 in editable fields.
 
 ### v0.2.1
 - Enhanced error handling system
@@ -56,5 +63,5 @@ Access the settings panel (F2) to customize:
 <div align="center">
 <img src="https://www.google.com/s2/favicons?sz=64&domain=animeflv.net" alt="AnimeFLV Icon">
 
-**Current Version: 0.2.1**
+**Current Version: 0.2.2**
 </div>
