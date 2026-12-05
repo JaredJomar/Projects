@@ -11,14 +11,15 @@ Effortlessly delete threads in Perplexity using keyboard shortcuts for a faster,
 | Key    | Function              |
 |--------|-----------------------|
 | Delete | Start deletion process|
-| Enter  | Confirm deletion      |
-| ESC    | Cancel deletion       |
+| Enter  | Confirm in the deletion dialog opened by Delete |
+| ESC    | Cancel that deletion dialog |
 
 ### 🔄 Smart Deletion Flow
 - Initiate deletion with a single key
 - Visual confirmation before deleting
-- Cancel anytime with ESC
-- Works seamlessly on Perplexity threads
+- Shortcuts ignore editable fields and held keys
+- Navigating to another page clears the pending shortcut
+- If the page does not identify the thread menu or a delayed confirmation clearly, use Perplexity's native controls.
 
 ### ⚡ Quick Actions
 - No mouse required
@@ -27,6 +28,10 @@ Effortlessly delete threads in Perplexity using keyboard shortcuts for a faster,
 - Minimal UI disruption
 
 ## Version History
+
+### v0.1.4
+- Limit keyboard actions to the thread menu and the visible native deletion dialog opened by the shortcut.
+- Remove generic button and text matching. Keep native confirmation and cancellation available.
 
 ### v0.1.3
 - Improved support for new Perplexity selectors
@@ -50,5 +55,5 @@ Effortlessly delete threads in Perplexity using keyboard shortcuts for a faster,
 <div align="center">
 <img src="https://www.google.com/s2/favicons?sz=64&domain=perplexity.ai" alt="Perplexity Icon">
 
-**Current Version: 0.1.3**
+**Current Version: 0.1.4**
 </div>
