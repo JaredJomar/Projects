@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CleanGram
 // @namespace    http://tampermonkey.net/
-// @version      0.0.3
+// @version      0.0.4
 // @description  Hides Instagram posts that are suggested, sponsored, or prompt for "Follow" using a flexible configuration.
 // @author       JJJ
 // @match        https://www.instagram.com/*
@@ -230,14 +230,12 @@
          * OPTIMIZED: Batch operations for better performance
          * @returns {number} - Count of hidden elements
          */
-        processElements() {
-            const elements = this.getUnprocessedElements();
+        processElements(elements = this.getUnprocessedElements()) {
             let hiddenCount = 0;
 
             // Process in batches for better performance with many elements
-            for (let i = 0; i < elements.length; i++) {
-                const element = elements[i];
-                if (ContentDetector.isBannedContent(element)) {
+            for (const element of elements) {
+                if (element.isConnected && !this.isHidden(element) && ContentDetector.isBannedContent(element)) {
                     this.hide(element);
                     hiddenCount++;
                 }
@@ -312,67 +310,51 @@
 
     // ==================== Observer Management ====================
     const ObserverManager = {
-        /**
-         * Process added nodes from mutations
-         * @param {Node} node
-         * @returns {number} - Count of hidden elements
-         */
-        processNode(node) {
-            if (node.nodeType !== Node.ELEMENT_NODE) return 0;
+        changedCards: new Set(),
+        scanScheduled: false,
 
-            let hiddenCount = 0;
-
-            // Check if node itself is a target element
-            if (node.tagName === CONFIG.selectors.targetElements && !ElementManager.isHidden(node)) {
-                if (ContentDetector.isBannedContent(node)) {
-                    ElementManager.hide(node);
-                    hiddenCount++;
-                }
-            }
-
-            // Check child elements
-            const children = node.querySelectorAll(
-                `${CONFIG.selectors.targetElements}:not([${CONFIG.selectors.hiddenMarker}="true"])`
-            );
-
-            children.forEach(child => {
-                if (ContentDetector.isBannedContent(child)) {
-                    ElementManager.hide(child);
-                    hiddenCount++;
-                }
-            });
-
-            return hiddenCount;
-        },
-
-        /**
-         * MutationObserver callback
-         * OPTIMIZED: Faster iteration
-         * @param {MutationRecord[]} mutations
-         */
         callback(mutations) {
-            let totalHidden = 0;
+            const selector = CONFIG.selectors.targetElements;
 
-            // Use for loop instead of forEach for speed
-            for (let i = 0; i < mutations.length; i++) {
-                const mutation = mutations[i];
+            for (const mutation of mutations) {
+                if (mutation.type === 'attributes') {
+                    if (ElementManager.isHidden(mutation.target)) {
+                        ElementManager.ensureHidden(mutation.target);
+                        continue;
+                    }
+                    // Styles and classes outside label spans cannot change classification.
+                    if (mutation.attributeName === 'style') continue;
+                    if (mutation.attributeName === 'class' && !mutation.target.matches('span')) continue;
+                }
 
-                // Handle new nodes being added
-                if (mutation.type === 'childList' && mutation.addedNodes.length) {
-                    for (let j = 0; j < mutation.addedNodes.length; j++) {
-                        totalHidden += this.processNode(mutation.addedNodes[j]);
+                // Check enclosing cards when their content changes, including text-node edits.
+                const target = mutation.target.nodeType === Node.ELEMENT_NODE
+                    ? mutation.target : mutation.target.parentElement;
+                for (let card = target?.closest(selector); card; card = card.parentElement?.closest(selector)) {
+                    this.changedCards.add(card);
+                }
+
+                if (mutation.type === 'childList') {
+                    for (const node of mutation.addedNodes) {
+                        if (node.nodeType !== Node.ELEMENT_NODE) continue;
+                        if (node.matches(selector)) this.changedCards.add(node);
+                        if (node.firstElementChild) {
+                            node.querySelectorAll(selector).forEach(card => this.changedCards.add(card));
+                        }
                     }
                 }
+            }
 
-                // Handle attribute changes (Instagram trying to re-show elements)
-                else if (mutation.type === 'attributes' && mutation.target && ElementManager.isHidden(mutation.target)) {
-                    ElementManager.ensureHidden(mutation.target);
+            if (!this.changedCards.size || this.scanScheduled) return;
+            this.scanScheduled = true;
+            requestAnimationFrame(() => {
+                this.scanScheduled = false;
+                const hiddenCount = ElementManager.processElements(this.changedCards);
+                this.changedCards.clear();
+                if (hiddenCount > 0) {
+                    Logger.success(`Observer hidden ${hiddenCount} element(s)`);
                 }
-            }
-
-            if (totalHidden > 0) {
-                Logger.success(`Observer hidden ${totalHidden} element(s)`);
-            }
+            });
         },
 
         /**
@@ -381,12 +363,12 @@
         initialize() {
             const targetNode = document.querySelector('main') || document.body;
             State.observer = new MutationObserver((mutations) => this.callback(mutations));
-            // Watch for childList changes AND attribute changes (to catch style modifications)
             State.observer.observe(targetNode, {
                 childList: true,
                 subtree: true,
+                characterData: true,
                 attributes: true,
-                attributeFilter: ['style', 'class']
+                attributeFilter: ['style', 'class', 'data-ad-preview']
             });
             Logger.success('Observer activated');
         }
