@@ -1,0 +1,80 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ChatGPT Delete shortcut regression fixture</title>
+<h1>ChatGPT Delete shortcut regression fixture</h1>
+<p>No external requests or deletion. The fixture only opens an inert confirmation dialog.</p>
+<button id="page">Non-editing target</button>
+<input aria-label="Input">
+<textarea aria-label="Textarea"></textarea>
+<div contenteditable="plaintext-only" aria-label="Editor">Editable text</div>
+<div role="textbox"><span tabindex="0">Custom editor</span></div>
+<dialog>
+    <form method="dialog">
+        Opened by the fixture's Ctrl+Shift+Delete handler.
+        <button>Cancel</button>
+    </form>
+</dialog>
+<pre id="results">Running…</pre>
+
+<script src="ChatGPTDeleteChatShortcut.js"></script>
+<script>
+    const dialog = document.querySelector('dialog');
+    const page = document.querySelector('#page');
+    const results = document.querySelector('#results');
+    let actions = 0;
+    let seen = [];
+    for (const target of [document.body, document, window]) {
+        target.addEventListener('keydown', (event) => {
+            if (event.isTrusted || event.key !== 'Delete' || !event.ctrlKey || !event.shiftKey) return;
+            if (target === window) {
+                actions++;
+                dialog.showModal();
+            }
+            seen.push(target);
+        });
+    }
+
+    function press(target, type, options = {}) {
+        return target.dispatchEvent(new KeyboardEvent(type, {
+            key: 'Delete', code: 'Delete', bubbles: true, cancelable: true, ...options
+        }));
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        const failures = [];
+        function check(condition, label) {
+            if (!condition) failures.push(label);
+        }
+
+        page.focus();
+        check(!press(page, 'keydown'), 'Plain Delete should be consumed');
+        check(actions === 1 && seen.length === 3 && seen.every(
+            (target, index) => target === [document.body, document, window][index]
+        ), `Expected one bubbling dispatch and one action, got ${seen.length} deliveries and ${actions} actions`);
+        check(dialog.open, 'The shortcut handler should open its confirmation');
+        dialog.querySelector('button').click();
+        check(!dialog.open, 'Confirmation should be cancellable');
+
+        function checkIgnored(target, type, options, label) {
+            actions = 0;
+            seen = [];
+            target.focus();
+            const focused = document.activeElement === target;
+            const unchanged = press(target, type, options);
+            check(focused && unchanged && actions === 0 && seen.length === 0 && !dialog.open, label);
+            if (dialog.open) dialog.close();
+        }
+
+        checkIgnored(page, 'keyup', {}, 'Keyup should be left alone');
+        checkIgnored(page, 'keydown', { repeat: true }, 'Auto-repeat should be left alone');
+        for (const modifier of ['ctrlKey', 'shiftKey', 'altKey', 'metaKey']) {
+            checkIgnored(page, 'keydown', { [modifier]: true }, `Ignore ${modifier}`);
+        }
+        for (const selector of ['input', 'textarea', '[contenteditable]', '[role="textbox"] span']) {
+            checkIgnored(document.querySelector(selector), 'keydown', {}, `Ignore ${selector}`);
+        }
+
+        results.textContent = failures.length ? `FAIL\n${failures.join('\n')}` : 'PASS: single dispatch, ignored keys and editors, cancellable confirmation';
+        if (failures.length) throw new Error(results.textContent);
+    });
+</script>

@@ -7,9 +7,11 @@ Map the Delete key to ChatGPT's Ctrl+Shift+Delete chat deletion shortcut when yo
 ## Features
 
 ### ⌨️ Delete Shortcut
-- Maps an unmodified Delete key press to Ctrl+Shift+Delete
+- Sends one Ctrl+Shift+Delete event on the initial unmodified Delete keydown
+- Ignores key release and auto-repeat when Delete is held
 - Ignores Delete presses with modifier keys already held
 - Leaves Delete behavior unchanged in text inputs and editing controls
+- Leaves the confirmation step to ChatGPT
 
 ### 🔄 Page Navigation Support
 - Reattaches the shortcut after ChatGPT single-page navigation
@@ -22,6 +24,9 @@ Map the Delete key to ChatGPT's Ctrl+Shift+Delete chat deletion shortcut when yo
 | `Delete` | Trigger ChatGPT's Ctrl+Shift+Delete chat shortcut outside editing controls |
 
 ## Version History
+
+### v0.0.2
+- Fixes duplicate shortcut dispatches from a single Delete press
 
 ### v0.0.1
 - Maps Delete to the ChatGPT chat deletion shortcut
@@ -37,5 +42,5 @@ Map the Delete key to ChatGPT's Ctrl+Shift+Delete chat deletion shortcut when yo
 <div align="center">
 <img src="https://www.google.com/s2/favicons?sz=64&domain=chatgpt.com" alt="ChatGPT Icon">
 
-**Current Version: 0.0.1**
+**Current Version: 0.0.2**
 </div>
