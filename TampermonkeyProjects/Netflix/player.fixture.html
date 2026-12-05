@@ -1,0 +1,181 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Netflix Enchantments player lifecycle fixture</title>
+<main>
+  <h1>Netflix Enchantments player lifecycle</h1>
+  <pre id="results">RUNNING</pre>
+  <div id="page"></div>
+</main>
+<script>
+  window.GM_getValue = (_key, fallback) => fallback;
+  window.GM_registerMenuCommand = () => {};
+  document.documentElement.requestFullscreen = () => Promise.resolve();
+
+  const page = document.querySelector('#page');
+  const results = document.querySelector('#results');
+  const watched = new Map();
+  const clicks = [];
+  const failures = [];
+  const checks = [];
+  const selectors = {
+    recap: 'data-uia="player-skip-recap"',
+    intro: 'data-uia="player-skip-intro"',
+    outro: 'class="color-primary hasLabel hasIcon ltr-1jtux27"',
+  };
+  const button = (kind, id) => `<button id="${id}" ${selectors[kind]}>${id}</button>`;
+  const player = (id, controls = '') => `<div id="${id}" class="watch-video--player-view"><video></video>${controls}</div>`;
+  const append = (html, root = page) => root.insertAdjacentHTML('beforeend', html);
+  const get = (id) => document.getElementById(id);
+  const flush = () => new Promise(resolve => setTimeout(resolve, 0));
+  const check = (label, condition) => {
+    checks.push(`${condition ? 'PASS' : 'FAIL'} ${label}`);
+    if (!condition) failures.push(label);
+  };
+  const hasClicked = (id) => clicks.includes(id);
+  const watches = (root) => [...watched.values()].includes(root);
+
+  window.MutationObserver = class extends MutationObserver {
+    observe(target, options) {
+      watched.set(this, target);
+      super.observe(target, options);
+    }
+    disconnect() {
+      watched.delete(this);
+      super.disconnect();
+    }
+  };
+  page.addEventListener('click', event => clicks.push(event.target.id));
+  history.replaceState({}, '', '/browse');
+  append(player('preview', button('intro', 'preview-intro')));
+  append('<section data-uia="carousel-row-section-fixture"><h2>Games</h2></section>');
+</script>
+<script src="./NetflixEnchantments.js"></script>
+<script>
+  (async () => {
+    append(button('outro', 'browse-outro'));
+    await flush();
+    check('ignores browse targets, even in a preview player', !hasClicked('preview-intro') && !hasClicked('browse-outro'));
+    check('still hides the Games carousel', page.querySelector('section').style.display === 'none');
+    get('preview').remove();
+    get('browse-outro').remove();
+
+    history.pushState({}, '', '/watch/101');
+    append(button('recap', 'outside-recap'));
+    append(player('episode-one', button('recap', 'episode-one-recap')));
+    const first = get('episode-one');
+    await flush();
+    check('attaches to a player mounted on watch and skips recap', watches(first) && hasClicked('episode-one-recap'));
+    check('ignores lookalike controls outside the player', !hasClicked('outside-recap'));
+    append('<button id="episode-one-intro" disabled>Intro</button>', first);
+    await flush();
+    get('episode-one-intro').setAttribute('data-uia', 'player-skip-intro');
+    await flush();
+    check('does not click a disabled intro', !hasClicked('episode-one-intro'));
+    get('episode-one-intro').disabled = false;
+    await flush();
+    check('skips an intro when an existing button becomes enabled', hasClicked('episode-one-intro'));
+    append('<span>Unrelated page update</span>');
+    await flush();
+    check('unrelated page updates do not reclick the current control', clicks.filter(id => id === 'episode-one-intro').length === 1);
+
+    append(button('outro', 'next-episode'), first);
+    const nextEpisode = get('next-episode');
+    nextEpisode.addEventListener('click', () => {
+      history.pushState({}, '', '/watch/102');
+      append(player('episode-two', button('intro', 'episode-two-intro')));
+    }, { once: true });
+    await flush();
+    const second = get('episode-two');
+    check('outro advances and the new root handles its intro', hasClicked('next-episode') && hasClicked('episode-two-intro'));
+    check('releases the previous player even while it remains mounted', !watches(first) && watches(second));
+    get('episode-one-recap').remove();
+    append(button('recap', 'stale-recap'), first);
+    await flush();
+    check('does not click controls added to the stale player', !hasClicked('stale-recap'));
+
+    if (second) {
+      const reused = get('episode-two-intro');
+      history.replaceState({}, '', '/watch/103');
+      append('<span>Episode transition</span>', second);
+      await flush();
+      check('does not reclick an unchanged control after a route change', clicks.filter(id => id === 'episode-two-intro').length === 1);
+      reused.id = 'episode-three-intro';
+      reused.disabled = true;
+      await flush();
+      reused.disabled = false;
+      await flush();
+      check('handles the next episode when Netflix reuses the same control', hasClicked('episode-three-intro'));
+
+      reused.id = 'episode-four-intro';
+      reused.disabled = true;
+      await flush();
+      reused.disabled = false;
+      await flush();
+      check('does not reclick the reused control before the route advances', !hasClicked('episode-four-intro'));
+      history.replaceState({}, '', '/watch/104');
+      await flush();
+      check('handles a reused control that updated before the route advanced', hasClicked('episode-four-intro'));
+
+      append(button('outro', 'episode-four-outro'), second);
+      const reusedOutro = get('episode-four-outro');
+      await flush();
+      check('skips the outro in the reused player', hasClicked('episode-four-outro'));
+      history.replaceState({}, '', '/watch/105');
+      reusedOutro.classList.add('cosmetic');
+      await flush();
+      check('ignores cosmetic changes to an old outro', clicks.filter(id => id === 'episode-four-outro').length === 1);
+      reusedOutro.id = 'episode-five-outro';
+      reusedOutro.classList.remove('hasLabel');
+      await flush();
+      reusedOutro.classList.add('hasLabel');
+      await flush();
+      check('rearms an outro that regains its matching class after navigation', hasClicked('episode-five-outro'));
+      reusedOutro.id = 'episode-six-outro';
+      reusedOutro.classList.remove('hasLabel');
+      await flush();
+      reusedOutro.classList.add('hasLabel');
+      await flush();
+      check('does not rearm the outro until the route advances', !hasClicked('episode-six-outro'));
+      history.replaceState({}, '', '/watch/106');
+      await flush();
+      check('rearms an outro that regained its matching class before navigation', hasClicked('episode-six-outro'));
+    }
+    second?.remove();
+    await flush();
+    check('disconnects without falling back to the retired player', !watches(second) && !watches(first));
+    check('does not click a retired control after the new player unmounts', !hasClicked('stale-recap'));
+    first.remove();
+    append(player('late-player', button('intro', 'late-intro')));
+    const late = get('late-player');
+    await flush();
+    check('reattaches to a late replacement on the same watch route', watches(late) && hasClicked('late-intro'));
+
+    append('<div id="last-player"><video></video>' + button('recap', 'late-class-recap') + '</div>');
+    const last = get('last-player');
+    await flush();
+    last.classList.add('watch-video--player-view');
+    await flush();
+    check('adopts a mounted replacement that gains the player class', !watches(late) && watches(last) && hasClicked('late-class-recap'));
+
+    last.classList.remove('watch-video--player-view');
+    append(button('outro', 'after-class-loss'), last);
+    await flush();
+    check('disconnects without clicking if the mounted root loses its player class', !watches(last) && !hasClicked('after-class-loss'));
+    append(player('exit-player'));
+    const exitPlayer = get('exit-player');
+    await flush();
+    check('observes the final player before leaving playback', watches(exitPlayer));
+    history.pushState({}, '', '/browse');
+    await flush();
+    check('disconnects on SPA navigation before any page mutation', !watches(exitPlayer));
+    append(button('intro', 'after-exit-intro'), exitPlayer);
+    await flush();
+    check('stops skip clicks outside playback even if the player stays mounted', !hasClicked('after-exit-intro'));
+
+    results.textContent = checks.join('\n');
+    results.dataset.result = failures.length ? 'fail' : 'pass';
+  })().catch(error => {
+    results.textContent = [...checks, error.stack].join('\n');
+    results.dataset.result = 'fail';
+  });
+</script>
