@@ -20,7 +20,7 @@ Generate custom playlists from any YouTube channel with automatic categorization
 
 ### ⚙️ Configuration
 - Store YouTube Data API key securely
-- Remember last used channel ID
+- Resolve the channel from the current YouTube page
 - Easy-to-use menu commands
 - Dark theme support
 
@@ -31,6 +31,12 @@ Generate custom playlists from any YouTube channel with automatic categorization
 - Safe and secure authentication
 
 ## Version History
+
+### v0.0.2
+- Reports malformed API responses and network timeouts without leaving the loading chip visible.
+- Uses the current URL for channel selection and resolves @handles exactly, even when page metadata still describes the last channel.
+- Retries a lookup on a later visit if the previous lookup failed.
+- Discards results from earlier visits so that a delayed response cannot overwrite the current channel controls.
 
 ### v0.0.1
 - Initial release
@@ -52,5 +58,5 @@ Generate custom playlists from any YouTube channel with automatic categorization
 <div align="center">
 <img src="https://www.google.com/s2/favicons?sz=64&domain=youtube.com" alt="YouTube Icon">
 
-**Current Version: 0.0.1**
+**Current Version: 0.0.2**
 </div>
