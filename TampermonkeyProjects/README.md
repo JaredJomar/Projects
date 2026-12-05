@@ -33,7 +33,7 @@ Each entry links to its own README. The notes record a static maintenance pass: 
 | [ShhhYT](Youtube/ShhhYT/README.md) | Check that failed menu lookups do not leave an open menu or repeatedly process the same channel. |
 | [YouTube Enchantments](Youtube/YouTube%20Enchantments/readme.md) | Ran the existing Vitest suite. Add real navigation coverage for transitions between a watch page and Shorts. |
 | [YouTube AdBlock Ban Bypass](Youtube/YouTubeAdBlockBanBypass/readme.md) | Reviewed metadata and syntax. No changes to restriction bypass. |
-| [YouTube Playlist Dialog Enhancer](Youtube/YouTubePlaylistDialogEnhancer/README.md) | Verify the 50 ms positioning timer stops promptly after closing the dialog. |
+| [YouTube Playlist Dialog Enhancer](Youtube/YouTubePlaylistDialogEnhancer/README.md) | v0.0.5 removes positioning polling and fixes stale autofill, native row visibility, accent matching, and narrow-window sizing. |
 | [YouTube Subscription Visibility Manager](Youtube/YouTubeSubscriptionVisibilityManager/README.md) | Test that failed batch operations clearly report partial progress before retrying writes. |
 
 ## Local checks

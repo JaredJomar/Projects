@@ -2,7 +2,7 @@
 // @name         YouTube Playlist Dialog Enhancer
 // @namespace    http://tampermonkey.net/
 // @author       JJJ
-// @version      0.0.4
+// @version      0.0.5
 // @description  Adds a search bar to the YouTube "Save to playlist" dialog and auto-fills the channel name
 // @match        https://www.youtube.com/*
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=youtube.com
@@ -13,7 +13,18 @@
 (function () {
     'use strict';
 
-    let lastContextChannelName = null;
+    const SHEET = 'yt-contextual-sheet-layout';
+    const FORM = 'yt-create-playlist-dialog-form-view-model';
+    const ROW = 'toggleable-list-item-view-model';
+    const HIDDEN_ROW = 'yt-playlist-search-filtered';
+    const POSITIONED = 'yt-playlist-search-positioned';
+    let pendingContext = null;
+    let lastDialogContext = null;
+
+    function clearChannelContext() {
+        pendingContext = null;
+        lastDialogContext = null;
+    }
 
     GM_addStyle(`
         .yt-playlist-search-container {
@@ -55,80 +66,45 @@
             line-height: 1;
         }
         .yt-playlist-search-clear:hover { color: #fff; }
+        .yt-playlist-search-active .yt-playlist-search-filtered { display: none !important; }
+        tp-yt-iron-dropdown.yt-playlist-search-positioned {
+            position: fixed !important;
+            left: 50% !important;
+            top: 50% !important;
+            transform: translate(-50%, -50%) !important;
+            width: min(700px, calc(100vw - 24px)) !important;
+            max-width: calc(100vw - 24px) !important;
+            min-width: 0 !important;
+            margin: 0 !important;
+            z-index: 9999 !important;
+        }
+        tp-yt-iron-dropdown.yt-playlist-search-positioned :is(yt-sheet-view-model, #contentWrapper, yt-contextual-sheet-layout) {
+            width: 100% !important;
+            max-width: 100% !important;
+            min-width: 0 !important;
+        }
+        .yt-playlist-search-list { min-height: min(320px, 50vh) !important; }
     `);
 
-    // ─── POSITION ───────────────────────────────────────────────────────────────
-
-    let positionInterval = null;
-
-    function forceDialogPosition() {
-        document.querySelectorAll('tp-yt-iron-dropdown').forEach(dropdown => {
-            if (!isPlaylistDropdown(dropdown)) return;
-
-            const set = (k, v) => dropdown.style.setProperty(k, v, 'important');
-            set('position', 'fixed');
-            set('left', '50%');
-            set('top', '50%');
-            set('transform', 'translate(-50%, -50%)');
-            set('max-width', '700px');
-            set('width', '700px');
-            set('min-width', '700px');
-            set('margin', '0');
-            set('z-index', '9999');
-
-            [dropdown.querySelector('yt-sheet-view-model'), dropdown.querySelector('#contentWrapper')].forEach(el => {
-                if (!el) return;
-                el.style.setProperty('max-width', '700px', 'important');
-                el.style.setProperty('width', '700px', 'important');
-                el.style.setProperty('min-width', '700px', 'important');
-            });
-
-            const cs = dropdown.querySelector('yt-contextual-sheet-layout');
-            if (cs) {
-                cs.style.setProperty('max-width', '700px', 'important');
-                cs.style.setProperty('width', '100%', 'important');
-            }
-        });
-    }
-
-    function startPositionWatcher() {
-        if (positionInterval) return;
-        forceDialogPosition();
-        positionInterval = setInterval(forceDialogPosition, 50);
-    }
-
-    function stopPositionWatcher() {
-        if (positionInterval) { clearInterval(positionInterval); positionInterval = null; }
-    }
-
     function captureChannelFromActionTrigger(trigger) {
-        if (!trigger || !trigger.closest) return;
-
-        lastContextChannelName = null;
-
         // Look around the clicked card/lockup where the 3-dots menu was opened.
         const container = trigger.closest(
             '.ytLockupViewModelMetadata, ytd-rich-item-renderer, ytd-rich-grid-media, ytd-compact-video-renderer, ytd-video-renderer, ytd-grid-video-renderer'
-        ) || trigger.parentElement;
+        );
 
-        if (!container || !container.querySelector) return;
+        if (!container) return null;
 
         const channelLink = container.querySelector(
             'a[href^="/@"], a[href*="/channel/"], a[href*="/user/"], a[href*="/c/"]'
         );
         const fromLink = channelLink?.textContent?.trim();
 
-        if (fromLink) {
-            lastContextChannelName = fromLink;
-            return;
-        }
+        if (fromLink) return { href: location.href, name: fromLink };
 
         const avatarButton = container.querySelector('[aria-label^="Ir al canal"], [aria-label^="Go to channel"]');
         const label = avatarButton?.getAttribute('aria-label') || '';
         const match = label.match(/(?:Ir al canal|Go to channel)\s+(.+)/i);
-        if (match?.[1]) {
-            lastContextChannelName = match[1].trim();
-        }
+        return { href: location.href, name: match?.[1]?.trim() || null };
     }
 
     // ─── DETECTION ──────────────────────────────────────────────────────────────
@@ -149,62 +125,24 @@
         return /^(guardar en|save to)\b/.test(t);
     }
 
-    function isLikelyActionMenu(container) {
-        const text = (container.textContent || '').toLowerCase();
-        const keywords = [
-            'añadir a la cola',
-            'guardar para ver más tarde',
-            'descargar',
-            'compartir',
-            'no me interesa',
-            'no recomendarme este canal',
-            'denunciar',
-            'add to queue',
-            'save to watch later',
-            'download',
-            'share',
-            'not interested',
-            'dont recommend channel',
-            'report'
-        ];
-        let hits = 0;
-        for (const kw of keywords) {
-            if (text.includes(kw)) hits++;
-            if (hits >= 2) return true;
-        }
-        return false;
-    }
-
-    function isPlaylistDropdown(el) {
-        if (!el.querySelector('toggleable-list-item-view-model')) return false;
-        if (isLikelyActionMenu(el)) return false;
-        return isSaveToHeader(getHeaderText(el));
-    }
-
     function isPlaylistSheet(sheet) {
-        if (!sheet.querySelector('toggleable-list-item-view-model')) return false;
-        if (isLikelyActionMenu(sheet)) return false;
-        return isSaveToHeader(getHeaderText(sheet));
+        return !!sheet.querySelector(ROW) && isSaveToHeader(getHeaderText(sheet));
     }
 
-    function cleanupMisplacedSearchBars(root = document) {
-        const sheets = root.querySelectorAll
-            ? root.querySelectorAll('yt-contextual-sheet-layout')
-            : [];
-
-        sheets.forEach(sheet => {
-            const searchBar = sheet.querySelector('.yt-playlist-search-container');
-            if (!searchBar) return;
-            if (isPlaylistSheet(sheet)) return;
-
-            searchBar.remove();
-            console.log('[YT-Enhancer] Removed misplaced search bar');
-        });
+    function isOpen(dialog) {
+        if (!dialog.isConnected) return false;
+        for (let el = dialog; el; el = el.parentElement) {
+            if (el.hidden || el.getAttribute('aria-hidden') === 'true'
+                || (el.matches('tp-yt-iron-dropdown') && el.opened === false)) return false;
+            const style = getComputedStyle(el);
+            if (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse') return false;
+        }
+        return true;
     }
 
     // ─── CHANNEL NAME ───────────────────────────────────────────────────────────
 
-    function getChannelName() {
+    function getChannelName(context) {
         function normalize(raw) {
             if (!raw) return null;
             let s = raw.trim().replace(/\s+/g, ' ');
@@ -236,7 +174,7 @@
             return isGoodName(n) ? n : null;
         }
 
-        const contextName = tryNormalize(lastContextChannelName);
+        const contextName = context?.href === location.href ? tryNormalize(context.name) : null;
         if (contextName) return contextName;
 
         const selectors = [
@@ -333,17 +271,9 @@
         return null;
     }
 
-    function resetSearchState(sheet, input, clearBtn) {
-        input.value = '';
-        delete input.dataset.ytEnhancerUserEdited;
-        clearBtn.style.display = 'none';
-        filterPlaylists('', sheet);
-    }
-
-    function fillSearchWithChannel(sheet, input, clearBtn) {
-        if (!sheet.isConnected || !input.isConnected || !isPlaylistSheet(sheet)
-            || input.value || input.dataset.ytEnhancerUserEdited) return false;
-        const name = getChannelName();
+    function fillSearchWithChannel(sheet, input, clearBtn, context) {
+        if (!isOpen(sheet) || !input.isConnected || input.value || input.dataset.ytEnhancerUserEdited) return false;
+        const name = getChannelName(context);
         if (!name) return false;
         input.value = name;
         clearBtn.style.display = 'block';
@@ -353,39 +283,12 @@
 
     // ─── SEARCH BAR ─────────────────────────────────────────────────────────────
 
-    function addSearchBar(sheet) {
-        // Guard: only real playlist sheets
-        if (!isPlaylistSheet(sheet)) {
-            console.log('[YT-Enhancer] Skipping non-playlist sheet');
-            return;
-        }
-
-        const contentContainer = sheet.querySelector('.ytContextualSheetLayoutContentContainer');
-        if (!contentContainer) {
-            setTimeout(() => addSearchBar(sheet), 200);
-            return;
-        }
-
-        const playlistListParent = sheet.querySelector('toggleable-list-item-view-model')?.closest('yt-list-view-model')?.parentElement;
-        if (playlistListParent) {
-            playlistListParent.style.setProperty('min-height', 'min(320px, 50vh)', 'important');
-        }
-
-        startPositionWatcher();
-
-        const existingContainer = contentContainer.querySelector(':scope > .yt-playlist-search-container')
-            || sheet.querySelector('.yt-playlist-search-container');
-        if (existingContainer) {
-            const existingInput = existingContainer.querySelector('.yt-playlist-search-input');
-            const existingClear = existingContainer.querySelector('.yt-playlist-search-clear');
-            if (existingInput && existingClear) {
-                resetSearchState(sheet, existingInput, existingClear);
-                if (!fillSearchWithChannel(sheet, existingInput, existingClear)) {
-                    setTimeout(() => fillSearchWithChannel(sheet, existingInput, existingClear), 400);
-                }
-            }
-            return;
-        }
+    function addSearchBar(sheet, contentContainer, context) {
+        const dropdown = sheet.closest('tp-yt-iron-dropdown');
+        const list = sheet.querySelector(ROW)?.closest('yt-list-view-model')?.parentElement;
+        sheet.classList.add('yt-playlist-search-active');
+        dropdown?.classList.add(POSITIONED);
+        list?.classList.add('yt-playlist-search-list');
 
         const container = document.createElement('div');
         container.className = 'yt-playlist-search-container';
@@ -431,48 +334,48 @@
         container.appendChild(clearBtn);
         contentContainer.prepend(container);
 
-        // Fresh state every open.
-        resetSearchState(sheet, input, clearBtn);
-        if (!fillSearchWithChannel(sheet, input, clearBtn)) {
-            setTimeout(() => {
-                if (!fillSearchWithChannel(sheet, input, clearBtn)) {
-                    console.log('[YT-Enhancer] Channel name not found, leaving empty');
-                }
-            }, 600);
-        }
-
+        const href = location.href;
+        const retry = fillSearchWithChannel(sheet, input, clearBtn, context) ? null : setTimeout(() => {
+            if (href === location.href) fillSearchWithChannel(sheet, input, clearBtn, context);
+        }, 600);
         input.focus();
-        console.log('[YT-Enhancer] Search bar injected ✓');
+        return {
+            href,
+            node: container,
+            refresh: () => filterPlaylists(input.value, sheet),
+            dispose() {
+                clearTimeout(retry);
+                container.remove();
+                filterPlaylists('', sheet);
+                sheet.classList.remove('yt-playlist-search-active');
+                dropdown?.classList.remove(POSITIONED);
+                list?.classList.remove('yt-playlist-search-list');
+            }
+        };
     }
 
     function filterPlaylists(term, sheet) {
         const lower = normalizePlaylistSearchText(term);
-        sheet.querySelectorAll('toggleable-list-item-view-model').forEach(item => {
+        sheet.querySelectorAll(ROW).forEach(item => {
             const searchText = [
                 item.textContent,
                 item.getAttribute('aria-label'),
                 item.getAttribute('title')
             ].filter(Boolean).join(' ');
             const matches = !lower || normalizePlaylistSearchText(searchText).includes(lower);
-            if (matches) {
-                item.removeAttribute('hidden');
-                item.style.removeProperty('display');
-            } else {
-                item.setAttribute('hidden', '');
-                item.style.setProperty('display', 'none', 'important');
-            }
+            item.classList.toggle(HIDDEN_ROW, !matches);
         });
     }
 
     function normalizePlaylistSearchText(text) {
-        return text.trim().replace(/\s+/g, ' ').toLowerCase();
+        return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').trim().replace(/\s+/g, ' ').toLowerCase();
     }
 
     // ─── NEW PLAYLIST TITLE ──────────────────────────────────────────────────────
 
-    function fillNewPlaylistTitle(dialog) {
+    function fillNewPlaylistTitle(dialog, context) {
         const textarea = dialog.querySelector('textarea.ytStandardsTextareaShapeTextarea');
-        if (!textarea) return;
+        if (!textarea) return null;
 
         if (!textarea.dataset.ytEnhancerOwnershipListener) {
             textarea.addEventListener('input', function (event) {
@@ -481,10 +384,11 @@
             textarea.dataset.ytEnhancerOwnershipListener = 'true';
         }
 
+        const href = location.href;
         function tryFill() {
-            if (!dialog.isConnected || !textarea.isConnected || textarea.value
+            if (href !== location.href || !isOpen(dialog) || !textarea.isConnected || textarea.value
                 || textarea.dataset.ytEnhancerUserEdited) return false;
-            const name = getChannelName();
+            const name = getChannelName(context);
             if (!name) return false;
             textarea.value = name;
             textarea.dispatchEvent(new Event('input', { bubbles: true }));
@@ -493,69 +397,58 @@
             textarea.focus();
             return true;
         }
-        if (!tryFill()) setTimeout(tryFill, 500);
+        const retry = tryFill() ? null : setTimeout(tryFill, 500);
+        return { href, node: textarea, dispose: () => clearTimeout(retry) };
     }
 
     // ─── OBSERVER ───────────────────────────────────────────────────────────────
 
-    function checkNode(node) {
-        if (node.nodeType !== Node.ELEMENT_NODE) return;
+    const DIALOGS = `${SHEET}, ${FORM}`;
+    let knownDialogs = [];
+    const sessions = new Map();
 
-        // If YouTube reuses the same panel for a different menu, remove stale UI.
-        cleanupMisplacedSearchBars(node);
+    function syncDialogs() {
+        knownDialogs = Array.from(document.querySelectorAll(DIALOGS));
+        const open = new Set(knownDialogs.filter(dialog =>
+            (dialog.matches(FORM) || isPlaylistSheet(dialog)) && isOpen(dialog)));
 
-        // Playlist sheet added directly
-        if (node.matches('yt-contextual-sheet-layout')) {
-            if (node.querySelector('toggleable-list-item-view-model')) {
-                setTimeout(() => addSearchBar(node), 80);
+        for (const [dialog, session] of sessions) {
+            if (!open.has(dialog) || !dialog.contains(session.node) || session.href !== location.href) {
+                session.dispose();
+                sessions.delete(dialog);
             }
-            return;
         }
 
-        if (node.querySelector) {
-            // Playlist sheet nested inside added node (e.g. iron-dropdown)
-            const sheet = node.querySelector('yt-contextual-sheet-layout');
-            if (sheet && sheet.querySelector('toggleable-list-item-view-model')) {
-                setTimeout(() => addSearchBar(sheet), 80);
+        for (const dialog of open) {
+            const session = sessions.get(dialog);
+            if (session) {
+                session.refresh?.();
+                continue;
+            }
+            if (dialog.matches(FORM)) {
+                const form = fillNewPlaylistTitle(dialog, lastDialogContext);
+                if (form) sessions.set(dialog, form);
+                continue;
             }
 
-            // toggleable items added to existing sheet (YouTube lazy-fills)
-            if (node.matches('toggleable-list-item-view-model') || node.querySelector('toggleable-list-item-view-model')) {
-                const sheet = node.closest ? node.closest('yt-contextual-sheet-layout') : null;
-                if (sheet && !sheet.querySelector('.yt-playlist-search-container')) {
-                    setTimeout(() => addSearchBar(sheet), 80);
-                } else if (sheet && isPlaylistSheet(sheet)) {
-                    const input = sheet.querySelector('.yt-playlist-search-input');
-                    if (input) {
-                        filterPlaylists(input.value, sheet);
-                    }
-                }
-            }
-
-            // New playlist dialog
-            const dialog = node.querySelector('yt-create-playlist-dialog-form-view-model');
-            if (dialog) setTimeout(() => fillNewPlaylistTitle(dialog), 150);
-        }
-
-        if (node.matches('yt-dialog-view-model')) {
-            const dialog = node.querySelector('yt-create-playlist-dialog-form-view-model');
-            if (dialog) setTimeout(() => fillNewPlaylistTitle(dialog), 150);
+            const content = dialog.querySelector('.ytContextualSheetLayoutContentContainer');
+            if (!content) continue; // Its arrival will be observed.
+            lastDialogContext = pendingContext?.href === location.href ? pendingContext : null;
+            pendingContext = null;
+            sessions.set(dialog, addSearchBar(dialog, content, lastDialogContext));
         }
     }
 
-    const observer = new MutationObserver((mutations) => {
-        for (const { addedNodes, removedNodes } of mutations) {
-            for (const node of addedNodes) checkNode(node);
-            for (const node of removedNodes) {
-                if (node.nodeType !== Node.ELEMENT_NODE) continue;
-                if (node.matches('tp-yt-iron-dropdown') || node.matches('yt-contextual-sheet-layout')) {
-                    if (!document.querySelector('toggleable-list-item-view-model')) stopPositionWatcher();
-                }
-            }
-        }
+    function affectsDialog({ type, target, addedNodes, removedNodes }) {
+        if (type === 'attributes') return knownDialogs.some(dialog => target.contains(dialog));
+        const element = target.nodeType === Node.ELEMENT_NODE ? target : target.parentElement;
+        if (element?.closest(DIALOGS)) return true;
+        return [...addedNodes, ...removedNodes].some(node =>
+            node.nodeType === Node.ELEMENT_NODE && (node.matches(DIALOGS) || node.querySelector(DIALOGS)));
+    }
 
-        // Final safety pass per mutation batch.
-        cleanupMisplacedSearchBars(document);
+    const observer = new MutationObserver(mutations => {
+        if (mutations.some(affectsDialog)) syncDialogs();
     });
 
     function init() {
@@ -568,12 +461,23 @@
             const actionTrigger = target.closest(
                 'button[aria-label*="Más acciones"], button[aria-label*="More actions"], button[aria-label*="acciones"], button[aria-label*="actions"]'
             );
-            if (!actionTrigger) return;
-
-            captureChannelFromActionTrigger(actionTrigger);
+            if (actionTrigger) {
+                pendingContext = captureChannelFromActionTrigger(actionTrigger);
+                lastDialogContext = null;
+            } else if (!target.closest(`${DIALOGS}, tp-yt-iron-dropdown, ytd-menu-popup-renderer`)) {
+                clearChannelContext();
+            }
         }, true);
 
-        observer.observe(document.body, { childList: true, subtree: true });
+        window.addEventListener('keydown', event => {
+            if (event.key === 'Escape') clearChannelContext();
+        }, true);
+        window.addEventListener('yt-navigate-start', clearChannelContext, true);
+        observer.observe(document.body, {
+            childList: true, subtree: true, characterData: true, attributes: true,
+            attributeFilter: ['hidden', 'aria-hidden', 'style', 'class', 'opened']
+        });
+        syncDialogs();
     }
 
     document.readyState === 'loading'
