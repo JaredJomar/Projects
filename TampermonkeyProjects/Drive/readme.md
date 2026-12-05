@@ -2,8 +2,10 @@
 ---
 # Drive PDF Download Bypass
 
-A Tampermonkey user script to bypass PDF download restrictions on Google Drive files.  
+A Tampermonkey userscript for PDF exports from Google Drive previews. Use it only for PDFs you are authorized to export.
 It automatically scrolls through the pages, captures visible images, and generates a downloadable PDF.
+
+For an authorized download, right-click the PDF in your Drive file list and choose **Download** when available. If downloading is restricted, ask the owner for download permission or an authorized copy. [Google Drive download help](https://support.google.com/drive/answer/2423534)
 
 ## Features
 
@@ -27,6 +29,9 @@ It automatically scrolls through the pages, captures visible images, and generat
 
 ## Version History
 
+### v0.1.1
+- Empty exports and PDF generation errors now show a dismissible message with Drive's supported download options.
+
 ### v0.1.0
 - Initial release with core functionality
 - Automatic page scrolling and capture
@@ -40,10 +45,12 @@ It automatically scrolls through the pages, captures visible images, and generat
 - **License**: [MIT](https://choosealicense.com/licenses/mit/)
 - **Dependencies**: jsPDF
 
+To check the error messages locally, open `tests/feedback.html` in Chromium. It exercises the actual userscript in a synthetic preview without connecting to Drive or downloading a PDF.
+
 ---
 
 <div align="center">
 <img src="https://www.google.com/s2/favicons?sz=64&domain=google.com" alt="Drive Icon" width="64">
 
-**Current Version: 0.1.0**
+**Current Version: 0.1.1**
 </div>
