@@ -8,7 +8,7 @@ Expand the chat width in Perplexity for an enhanced reading experience with full
 
 ### 🎯 Chat Expansion
 - Removes maximum width restrictions on chat container
-- Utilizes full browser width for text content
+- Uses the available chat column width for text content
 - Enhanced readability for long conversations
 - Responsive design adjustments
 
@@ -26,6 +26,9 @@ Expand the chat width in Perplexity for an enhanced reading experience with full
 
 ## Version History
 
+### v0.2
+- Keeps the chat thread wide without overriding the shared `.max-w-full` utility on panels or attachments.
+
 ### v0.1
 - Initial release
 - Basic chat width expansion
@@ -39,10 +42,14 @@ Expand the chat width in Perplexity for an enhanced reading experience with full
 - **Implementation**: CSS injection via UserScript
 - **Target**: Chat containers and message areas
 
+## Layout check
+
+Run `node --test TampermonkeyProjects/Perplexity/PerplexityLarge/tests/layout.test.mjs` from the repository root. Open `tests/layout.fixture.html` in a browser to verify the rendered widths before and after the userscript loads.
+
 ---
 
 <div align="center">
 <img src="https://www.google.com/s2/favicons?sz=64&domain=perplexity.ai" alt="Perplexity Icon">
 
-**Current Version: 0.1**
+**Current Version: 0.2**
 </div>
