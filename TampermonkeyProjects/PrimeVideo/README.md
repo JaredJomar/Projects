@@ -28,8 +28,10 @@ Enhance your Prime Video experience with automatic intro skipping, ad management
 
 | Key | Function |
 |-----|----------|
-| F2 | Open/close settings |
-| ESC | Exit fullscreen |
+| F2 | Open settings during playback, or close the open settings dialog |
+| ESC | Close the settings dialog, or exit player fullscreen |
+
+Shortcuts ignore editable fields and unrelated page controls. The Tampermonkey menu can still open settings without a player.
 
 ## Settings
 
@@ -39,7 +41,14 @@ Access the settings panel (F2) to customize:
 - Fullscreen options
 - Playback settings
 
+## Shortcut Fixture
+
+With Playwright and its Chromium browser installed, run `node --test TampermonkeyProjects/PrimeVideo/tests/shortcuts.test.mjs` from the repository root. The test intercepts Amazon URLs locally and doesn't require an account. Set `CHROMIUM_PATH` to use a local Chrome or Chromium executable.
+
 ## Version History
+
+### v0.2.5
+- Limited F2 and Escape to playback and settings, so they no longer interfere with browsing or editing.
 
 ### v0.2.4
 - Added support for Prime Video's localized Spanish intro-skip button
@@ -64,5 +73,5 @@ Access the settings panel (F2) to customize:
 <div align="center">
 <img src="https://www.google.com/s2/favicons?sz=64&domain=amazon.com" alt="Prime Video Icon">
 
-**Current Version: 0.2.4**
+**Current Version: 0.2.5**
 </div>
