@@ -7,10 +7,9 @@ Add a TV Time button to AniList anime pages and carry the title into a TV Time s
 ## Features
 
 ### 🎯 AniList to TV Time
-- Adds a TV Time button to AniList anime pages
+- Adds a TV Time button only to AniList anime detail pages, with or without a title slug or trailing slash
 - Copies the anime title when the button is used
-- Stores the title for use on TV Time
-- Opens the TV Time media search page
+- Opens the TV Time media search in a new tab and passes the title in the search URL
 
 ### 🔍 Search Assistance
 - Fills the TV Time search with the AniList title
@@ -19,10 +18,13 @@ Add a TV Time button to AniList anime pages and carry the title into a TV Time s
 
 ### 🔄 Dynamic Page Support
 - Watches for AniList content changes before adding the button
-- Reinitializes after single-page app navigation
+- Updates the button during single-page app navigation, including back and forward
 - Observes TV Time pages while waiting for the search field
 
 ## Version History
+
+### v0.0.2
+- Supports anime detail URLs without a slug or trailing slash and removes the button when navigating away from an anime detail page
 
 ### v0.0.1
 - Adds a TV Time button to AniList and fills TV Time search with the selected title
@@ -32,10 +34,16 @@ Add a TV Time button to AniList anime pages and carry the title into a TV Time s
 - **Author**: JJJ
 - **License**: [MIT](https://choosealicense.com/licenses/mit/)
 
+## Local browser fixture
+
+With Google Chrome installed and Playwright available to Node, run
+`node --test TampermonkeyProjects/Anilist/tests/handoff.test.cjs` from the repository root.
+The fixture serves both pages inside an offline browser context and does not use real accounts or the system clipboard.
+
 ---
 
 <div align="center">
 <img src="https://www.google.com/s2/favicons?sz=64&domain=anilist.co" alt="AniList Icon">
 
-**Current Version: 0.0.1**
+**Current Version: 0.0.2**
 </div>
