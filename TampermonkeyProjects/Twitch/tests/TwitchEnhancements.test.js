@@ -1,94 +1,98 @@
-// Mock GM functions
-global.GM_getValue = jest.fn((key, defaultValue) => defaultValue);
-global.GM_setValue = jest.fn();
-global.GM_registerMenuCommand = jest.fn();
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const { after, before, test } = require('node:test');
+const { chromium } = require('playwright');
 
-// Mock DOM
-global.document = {
-  body: {
-    appendChild: jest.fn(),
-    innerHTML: '',
-    querySelector: jest.fn(),
-    querySelectorAll: jest.fn(() => []),
-    createElement: jest.fn(() => ({
-      style: {},
-      classList: { contains: jest.fn(), add: jest.fn() },
-      appendChild: jest.fn(),
-      remove: jest.fn(),
-      addEventListener: jest.fn(),
-      setAttribute: jest.fn(),
-      getAttribute: jest.fn(),
-      dispatchEvent: jest.fn(),
-      click: jest.fn()
-    })),
-    getElementById: jest.fn(),
-    removeChild: jest.fn()
-  },
-  head: {
-    appendChild: jest.fn()
-  },
-  createElement: jest.fn(() => ({
-    style: {},
-    innerHTML: '',
-    appendChild: jest.fn(),
-    setAttribute: jest.fn(),
-    addEventListener: jest.fn()
-  })),
-  addEventListener: jest.fn(),
-  querySelector: jest.fn(),
-  querySelectorAll: jest.fn(() => [])
-};
+const fixtureUrl = 'https://www.twitch.tv/test-channel';
+const fixture = readFileSync(join(__dirname, 'twitch.fixture.html'), 'utf8');
+const userscript = readFileSync(join(__dirname, '..', 'TwitchEnhancements.js'), 'utf8');
+let browser;
 
-global.window = {
-  location: { hostname: 'www.twitch.tv', href: 'https://www.twitch.tv/drops/inventory' },
-  addEventListener: jest.fn(),
-  setTimeout: jest.fn((fn) => fn()),
-  setInterval: jest.fn(),
-  clearInterval: jest.fn(),
-  MutationObserver: jest.fn(() => ({
-    observe: jest.fn(),
-    disconnect: jest.fn()
-  }))
-};
+before(async () => { browser = await chromium.launch(); });
+after(async () => { await browser?.close(); });
 
-global.navigator = {
-  clipboard: {
-    writeText: jest.fn(() => Promise.resolve()),
-    readText: jest.fn(() => Promise.resolve('test code'))
-  }
-};
-
-global.console = {
-  log: jest.fn(),
-  warn: jest.fn(),
-  error: jest.fn()
-};
-
-// Load the script
-require('../TwitchEnhancements.js');
-
-describe('Twitch Enhancements', () => {
-  test('should register menu command', () => {
-    expect(GM_registerMenuCommand).toHaveBeenCalledWith('Twitch Enhancements Settings', expect.any(Function));
+async function openFixture(t) {
+  const context = await browser.newContext({ serviceWorkers: 'block' });
+  t.after(() => context.close());
+  await context.route('**/*', route => {
+    switch (route.request().url()) {
+      case fixtureUrl:
+        return route.fulfill({ contentType: 'text/html', body: fixture });
+      case new URL('/TwitchEnhancements.js', fixtureUrl).href:
+        return route.fulfill({ contentType: 'text/javascript', body: userscript });
+      default:
+        return route.abort();
+    }
   });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  t.after(() => assert.deepEqual(errors, [], 'userscript threw in the browser'));
+  page.setDefaultTimeout(15_000);
+  await page.goto(fixtureUrl);
+  return page;
+}
 
-  test('should load config with defaults', () => {
-    expect(GM_getValue).toHaveBeenCalledWith('enableAutoClaimPoints', true);
-    expect(GM_getValue).toHaveBeenCalledWith('enableTheaterMode', true);
-    expect(GM_getValue).toHaveBeenCalledWith('enableClaimPrimeRewards', true);
-    expect(GM_getValue).toHaveBeenCalledWith('enableClaimDrops', true);
-    expect(GM_getValue).toHaveBeenCalledWith('enableGogRedeemButton', true);
-    expect(GM_getValue).toHaveBeenCalledWith('enableLegacyGamesRedeemButton', true);
-    expect(GM_getValue).toHaveBeenCalledWith('enableAutoRefreshDrops', true);
-    expect(GM_getValue).toHaveBeenCalledWith('enableClaimAllButton', true);
-    expect(GM_getValue).toHaveBeenCalledWith('enableRemoveAllButton', true);
-    expect(GM_getValue).toHaveBeenCalledWith('settingsKey', 'F2');
-  });
+test('the menu and default F2 shortcut open and close the settings UI', async t => {
+  const page = await openFixture(t);
+  const heading = page.getByRole('heading', { name: 'Twitch Enhancements Settings' });
+  assert.equal(await heading.isVisible(), false);
 
-  test('should initialize without errors', () => {
-    // If the script loaded and the above tests pass, it works
-    expect(true).toBe(true);
-  });
+  await page.getByRole('button', { name: 'Twitch Enhancements Settings' }).click();
+  await heading.waitFor();
+  await page.keyboard.press('F2');
+  assert.equal(await heading.isVisible(), false);
 
-  // Add more tests for specific features
+  await page.keyboard.press('F2');
+  await heading.waitFor();
+  assert.equal(await page.getByLabel('Settings Toggle Key:').inputValue(), 'F2');
+});
+
+test('cancel discards changes and save preserves settings and the shortcut on reload', async t => {
+  const page = await openFixture(t);
+  const heading = page.getByRole('heading', { name: 'Twitch Enhancements Settings' });
+  const toggle = page.getByRole('checkbox', { name: 'Auto Theater Mode' });
+  const toggleLabel = page.getByText('Auto Theater Mode', { exact: true });
+
+  await page.keyboard.press('F2');
+  assert.equal(await toggle.isChecked(), true);
+  await toggleLabel.click();
+  assert.equal(await toggle.isChecked(), false);
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  assert.equal(await heading.isVisible(), false);
+
+  await page.reload();
+  await page.keyboard.press('F2');
+  assert.equal(await toggle.isChecked(), true);
+  await toggleLabel.click();
+  await page.getByRole('button', { name: 'Change Key' }).click();
+  await page.keyboard.press('F8');
+  assert.equal(await page.getByLabel('Settings Toggle Key:').inputValue(), 'F8');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  assert.equal(await heading.isVisible(), false);
+
+  await page.clock.install();
+  await page.reload();
+  await page.clock.runFor(1100);
+  const normalView = page.getByText('Normal view', { exact: true });
+  assert.equal(await normalView.isVisible(), true, 'theater mode should stay off after startup');
+  await page.keyboard.press('Escape');
+  assert.equal(await normalView.isVisible(), true, 'Escape should not toggle disabled theater mode');
+
+  await page.keyboard.press('F2');
+  assert.equal(await heading.isVisible(), false);
+  await page.keyboard.press('F8');
+  await heading.waitFor();
+  assert.equal(await page.getByLabel('Settings Toggle Key:').inputValue(), 'F8');
+  assert.equal(await toggle.isChecked(), false);
+});
+
+test('theater mode activates at startup and Escape toggles the player view', async t => {
+  const page = await openFixture(t);
+  await page.getByText('Theater view', { exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByText('Normal view', { exact: true }).waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByText('Theater view', { exact: true }).waitFor();
 });
