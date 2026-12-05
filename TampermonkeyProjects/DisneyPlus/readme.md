@@ -41,6 +41,9 @@ Access the settings panel (F2) to customize:
 
 ## Version History
 
+### v0.6.5
+- Prevented duplicate skip clicks from the player observer and timer while keeping skips available in the next episode.
+
 ### v0.6.4
 - Rewrote autoplay with overlay-gated polling instead of retry-limited timer
 - Added configurable "Play Next Delay" setting
@@ -80,5 +83,5 @@ Access the settings panel (F2) to customize:
 <div align="center">
 <img src="https://www.google.com/s2/favicons?sz=64&domain=disneyplus.com" alt="Disney Plus Icon">
 
-**Current Version: 0.6.4**
+**Current Version: 0.6.5**
 </div>
