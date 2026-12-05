@@ -1,0 +1,193 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Delete Thread keyboard fixture</title>
+<h1>Delete Thread keyboard fixture</h1>
+<p>All buttons are inert and only increment local counters.</p>
+<main id="fixture"></main>
+<pre id="results">Running…</pre>
+<script src="../Delete_Thread.js"></script>
+<script>
+    const fixture = document.querySelector('#fixture');
+    const results = document.querySelector('#results');
+    let counts;
+    const dropdown = '<button data-testid="thread-dropdown-menu" aria-controls="actions">Thread actions</button>';
+    const action = '<button data-testid="thread-delete">Delete thread</button>';
+    const dialog = (id, hidden = '') => `<section id="${id}" role="alertdialog" ${hidden}>
+        <button data-testid="thread-delete-confirm">Confirm deletion</button>
+        <button data-testid="thread-delete-nevermind">Nevermind</button>
+    </section>`;
+    const generic = '<span>Delete</span><button class="bg-superAlt text-white">Save</button>' +
+        '<button data-testid="close-modal">Close</button><button>Nevermind</button>';
+    const find = selector => fixture.querySelector(selector);
+    const key = (key, target = fixture, options = {}) => !target.dispatchEvent(new KeyboardEvent(
+        'keydown', { key, bubbles: true, cancelable: true, ...options }));
+    const settle = () => new Promise(resolve => setTimeout(resolve, 100));
+    function expect(condition, message) {
+        if (!condition) throw new Error(message);
+    }
+    function setup({ menuItem = action, openedDialog = dialog('owned', 'hidden') } = {}) {
+        counts = { menu: 0, delete: 0, confirm: 0, cancel: 0, other: 0 };
+        fixture.innerHTML = dropdown + `<div id="actions" role="menu" hidden>${menuItem}</div>` +
+            openedDialog + generic + '<input><div contenteditable><span id="edit">Editing</span></div>';
+        find('[data-testid="thread-dropdown-menu"]').onclick = () => {
+            counts.menu++;
+            find('#actions').hidden = false;
+        };
+        find('[data-testid="thread-delete"]')?.addEventListener('click', () => {
+            counts.delete++;
+            find('#actions').hidden = true;
+            if (find('#owned')) find('#owned').hidden = false;
+        });
+        fixture.addEventListener('click', countClick);
+    }
+    function countClick(event) {
+        const button = event.target;
+        if (button.matches('#owned [data-testid="thread-delete-confirm"]')) {
+            counts.confirm++;
+            find('#owned').hidden = true;
+        } else if (button.matches('#owned [data-testid="thread-delete-nevermind"]')) {
+            counts.cancel++;
+            find('#owned').hidden = true;
+        } else if (!button.matches('[data-testid="thread-dropdown-menu"], [data-testid="thread-delete"]')) {
+            counts.other++;
+        }
+    }
+
+    const cases = {
+        'unrelated controls never receive fallback clicks': async () => {
+            setup({ menuItem: '', openedDialog: '' });
+            expect(!key('Enter') && !key('Escape'), 'ordinary keys were consumed');
+            key('Delete');
+            // Let the missing exact action exhaust the lookup before the next case.
+            await new Promise(resolve => setTimeout(resolve, 350));
+            expect(counts.other === 0, 'a generic Delete, Save or Nevermind control was clicked');
+        },
+        'pre-existing visible and hidden deletion dialogs are not owned': async () => {
+            setup({ openedDialog: dialog('manual') + dialog('owned', 'hidden') });
+            expect(!key('Enter') && !key('Escape'), 'manual dialog keys were consumed');
+            await settle();
+            expect(counts.other === 0 && counts.confirm === 0 && counts.cancel === 0,
+                'a pre-existing dialog received a click');
+        },
+        'Delete opens native confirmation, then Enter confirms once': async () => {
+            setup({ openedDialog: dialog('decoy', 'style="opacity: 0"') + dialog('owned', 'hidden') });
+            expect(key('Delete'), 'handled Delete was not consumed');
+            await settle();
+            expect(counts.menu === 1 && counts.delete === 1 && !find('#owned').hidden,
+                'thread deletion confirmation did not open');
+            expect(counts.confirm === 0, 'Delete skipped native confirmation');
+            expect(!key('Enter', fixture, { repeat: true }), 'repeat Enter was consumed');
+            expect(!key('Enter', find('input')), 'editing Enter was consumed');
+            expect(key('Enter') && !key('Enter'), 'Enter did not consume only the owned confirmation');
+            expect(counts.confirm === 1 && counts.other === 0, 'wrong confirmation was clicked');
+        },
+        'Escape cancels only the owned dialog and native buttons still work': async () => {
+            setup();
+            key('Delete');
+            await settle();
+            expect(key('Escape') && !key('Escape'), 'Escape did not consume only the owned dialog');
+            expect(counts.cancel === 1 && counts.confirm === 0, 'wrong cancellation');
+            key('Delete');
+            await settle();
+            find('#owned button').click();
+            await settle();
+            find('#owned').hidden = false;
+            expect(!key('Enter') && counts.confirm === 1, 'manually reopened dialog was still owned');
+        },
+        'editing, repeats, and modified keys do not start the shortcut': async () => {
+            setup();
+            expect(!key('Delete', find('input')) && !key('Delete', find('#edit')) &&
+                !key('Delete', fixture, { repeat: true }) && !key('Delete', fixture, { ctrlKey: true }),
+                'an ignored Delete was consumed');
+            await settle();
+            expect(counts.menu === 0 && counts.delete === 0, 'an ignored Delete opened the shortcut');
+        },
+        'an unlinked menu cannot redirect Delete to another thread': async () => {
+            setup();
+            find('[data-testid="thread-dropdown-menu"]').removeAttribute('aria-controls');
+            key('Delete');
+            await new Promise(resolve => setTimeout(resolve, 350));
+            expect(counts.delete === 0, 'an unlinked thread action was clicked');
+        },
+        'an unrelated dialog that opens first is not owned': async () => {
+            setup({ openedDialog: dialog('other', 'hidden') + dialog('owned', 'hidden') });
+            const item = find('[data-testid="thread-delete"]');
+            item.setAttribute('aria-controls', 'owned');
+            const copy = item.cloneNode(true);
+            item.replaceWith(copy);
+            copy.onclick = () => {
+                setTimeout(() => { find('#other').hidden = false; }, 0);
+                setTimeout(() => {
+                    find('#other').hidden = true;
+                    find('#owned').hidden = false;
+                }, 80);
+            };
+            key('Delete');
+            await new Promise(resolve => setTimeout(resolve, 40));
+            expect(!find('#other').hidden && !key('Enter') && counts.other === 0,
+                'Enter claimed the unrelated dialog');
+            await settle();
+            expect(!find('#owned').hidden && key('Enter') && counts.confirm === 1,
+                'the linked deletion dialog was not owned');
+        },
+        're-inserting the same dialog does not restore shortcut ownership': async () => {
+            setup();
+            key('Delete');
+            await settle();
+            const dialog = find('#owned');
+            fixture.append(dialog);
+            await Promise.resolve();
+            expect(!key('Enter') && counts.confirm === 0, 'Enter confirmed a re-inserted dialog');
+        },
+        'hiding and reopening a connected dialog ends shortcut ownership': async () => {
+            setup();
+            key('Delete');
+            await settle();
+            const dialog = find('#owned');
+            dialog.hidden = true;
+            dialog.hidden = false;
+            await Promise.resolve();
+            expect(!key('Enter') && counts.confirm === 0, 'Enter confirmed a reopened dialog');
+        },
+        'a CSS hide and reopen in one render ends shortcut ownership': async () => {
+            setup();
+            key('Delete');
+            await settle();
+            const dialog = find('#owned');
+            dialog.style.display = 'none';
+            dialog.style.removeProperty('display');
+            await Promise.resolve();
+            expect(!key('Enter') && counts.confirm === 0, 'Enter confirmed a dialog reopened via CSS');
+        },
+        'navigation clears a queued Delete and an open confirmation': async () => {
+            setup();
+            const original = location.href;
+            key('Delete');
+            history.pushState(null, '', '#other-thread');
+            await settle();
+            expect(counts.delete === 0, 'queued Delete acted on a new route');
+            find('#actions').hidden = true;
+            key('Delete');
+            await settle();
+            expect(!find('#owned').hidden, 'new route could not open its own confirmation');
+            history.replaceState(null, '', original);
+            expect(!key('Escape') && !key('Enter') && counts.confirm === 0 && counts.cancel === 0,
+                'a confirmation survived navigation');
+        },
+    };
+
+    (async () => {
+        const lines = [];
+        for (const [name, run] of Object.entries(cases)) {
+            try {
+                await run();
+                lines.push('PASS ' + name);
+            } catch (e) {
+                lines.push('FAIL ' + name + ' — ' + e.message);
+            }
+        }
+        results.textContent = lines.join('\n');
+        results.dataset.status = lines.some(line => line.startsWith('FAIL')) ? 'fail' : 'pass';
+        setup();
+    })();
+</script>
