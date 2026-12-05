@@ -27,6 +27,11 @@ Efficiently sets all YouTube channel notification settings to 'None/Ninguna' in 
 
 ## Version History
 
+### v0.0.2
+- Closes notification menus after failed lookups and when paused.
+- Reports completed and failed channels separately. Each channel gets at most two attempts per page load once its channel link is available. Pausing does not use up an attempt.
+- Waits for Start before processing. Channels already set to None/Ninguna are marked complete without changing their setting.
+
 ### v0.0.1
 - Initial release
 - Batch processing of notification settings
@@ -44,5 +49,5 @@ Efficiently sets all YouTube channel notification settings to 'None/Ninguna' in 
 <div align="center">
 <img src="https://www.google.com/s2/favicons?sz=64&domain=youtube.com" alt="YouTube Icon">
 
-**Current Version: 0.0.1**
+**Current Version: 0.0.2**
 </div>
