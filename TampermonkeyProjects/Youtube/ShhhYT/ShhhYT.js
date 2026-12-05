@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ShhhYT 
 // @namespace    http://tampermonkey.net/
-// @version      0.0.1
+// @version      0.0.2
 // @description  Efficiently set all channel notification settings to 'None/Ninguna' and paint buttons red, with batch processing and smart auto-scroll
 // @author       JJJ
 // @match        https://www.youtube.com/feed/channels
@@ -13,10 +13,14 @@
     'use strict';
 
     const suscritoLabels = ["Suscrito", "Subscribed"];
-    const ningunaLabels = ["Ninguna", "None"];
+    const ningunaLabels = ["ninguna", "none"];
     const batchSize = 10; // Channels to process per batch
-    let processing = false; // Lock
+    const maxAttempts = 2;
+    const channels = new Map();
+    let activeBatch;
+    let started = false;
     let paused = false; // For manual control
+    let nextBatch;
 
     // UI Status Bar with Pause/Resume button
     function createStatusBar() {
@@ -33,16 +37,24 @@
         bar.style.fontSize = '16px';
         bar.style.boxShadow = '0 2px 16px 0 rgba(0,0,0,0.25)';
         bar.innerHTML = `<img src="https://www.google.com/s2/favicons?sz=32&domain=youtube.com" style="vertical-align:middle; width:20px; height:20px; margin-right:10px;">
-            <span id="shhhyt-status-msg">ShhhYT loaded…</span>
+            <span id="shhhyt-status-msg">ShhhYT loaded. Click Start to begin.</span>
             <button id="shhhyt-start-btn" style="margin-left:20px; background:#2d7d46; color:#fff; border:none; border-radius:8px; padding:5px 12px; cursor:pointer;">Start</button>
             <button id="shhhyt-toggle-btn" style="margin-left:10px; background:#444; color:#fff; border:none; border-radius:8px; padding:5px 12px; cursor:pointer;">Pause</button>`;
         document.body.appendChild(bar);
         document.getElementById('shhhyt-toggle-btn').onclick = function () {
+            if (!started) return;
             paused = !paused;
             this.textContent = paused ? "Resume" : "Pause";
-            if (!paused) processBatch();
+            if (paused) {
+                clearTimeout(nextBatch);
+                activeBatch?.abort();
+                report('PAUSED');
+            } else {
+                processBatch();
+            }
         };
         document.getElementById('shhhyt-start-btn').onclick = function () {
+            started = true;
             paused = false;
             document.getElementById('shhhyt-toggle-btn').textContent = "Pause";
             processBatch();
@@ -50,114 +62,125 @@
         return bar;
     }
     if (!document.getElementById('shhhyt-status-bar')) createStatusBar();
-    function updateStatus(text) {
+    function report(state = '') {
+        let completed = 0;
+        let failed = 0;
+        for (const channel of channels.values()) {
+            if (channel.done) completed++;
+            else if (channel.attempts >= maxAttempts) failed++;
+        }
         const span = document.getElementById('shhhyt-status-msg');
-        if (span) span.textContent = text;
+        if (span) span.textContent = `ShhhYT: ${completed} completed. ${failed} failed. ${state}`;
     }
 
-    function waitForElement(selector, root = document, timeout = 5000) {
-        return new Promise((resolve, reject) => {
-            const el = root.querySelector(selector);
-            if (el) return resolve(el);
-            const observer = new MutationObserver(() => {
-                const el = root.querySelector(selector);
-                if (el) {
-                    observer.disconnect();
-                    resolve(el);
-                }
-            });
-            observer.observe(root, { childList: true, subtree: true });
-            setTimeout(() => {
+    function waitFor(find, root, timeout, signal) {
+        return new Promise(resolve => {
+            const found = signal?.aborted ? null : find();
+            if (found || signal?.aborted) return resolve(found);
+            const finish = value => {
+                clearTimeout(timer);
                 observer.disconnect();
-                reject(new Error("Timeout waiting for: " + selector));
-            }, timeout);
+                signal?.removeEventListener('abort', cancel);
+                resolve(value);
+            };
+            const cancel = () => finish(null);
+            const observer = new MutationObserver(() => {
+                const match = find();
+                if (match) finish(match);
+            });
+            const timer = setTimeout(cancel, timeout);
+            signal?.addEventListener('abort', cancel);
+            observer.observe(root, { childList: true, subtree: true, attributes: true, characterData: true });
         });
+    }
+
+    async function setNone(btn, signal) {
+        try {
+            btn.click();
+            // Finish waiting for an opening menu so Pause can still close it.
+            const popup = await waitFor(() =>
+                Array.from(document.querySelectorAll('ytd-menu-popup-renderer[role="menu"]'))
+                    .find(menu => menu.getClientRects().length && getComputedStyle(menu).visibility === 'visible'),
+            document.body, 5000);
+            if (!popup || signal.aborted) return false;
+
+            const ninguna = await waitFor(() =>
+                Array.from(popup.querySelectorAll('tp-yt-paper-item, yt-formatted-string'))
+                    .find(option => ningunaLabels.includes(option.textContent.trim().toLowerCase())),
+            popup, 4000, signal);
+            if (!ninguna || signal.aborted) return false;
+
+            const selected = '[aria-selected="true"], .iron-selected';
+            const item = ninguna.closest('tp-yt-paper-item');
+            const service = ninguna.closest('ytd-menu-service-item-renderer');
+            if (!item?.matches(selected) && !service?.matches(selected)) ninguna.click();
+            return true;
+        } finally {
+            document.body.click();
+        }
     }
 
     // Batch processor
     async function processBatch() {
-        if (processing || paused) return;
-        processing = true;
+        if (!started || activeBatch || paused) return;
+        clearTimeout(nextBatch);
+        activeBatch = new AbortController();
+        const { signal } = activeBatch;
         try {
-            const btnSpans = Array.from(document.querySelectorAll('yt-button-shape button span'));
-            const subButtons = btnSpans.filter(span =>
-                suscritoLabels.includes(span.textContent.trim())
-            ).map(span => span.closest('button')).filter(btn => btn && btn.dataset.shhhytDone !== "true");
+            const batch = new Map();
+            for (const span of document.querySelectorAll('ytd-channel-renderer yt-button-shape button span')) {
+                if (!suscritoLabels.includes(span.textContent.trim())) continue;
+                const btn = span.closest('button');
+                const key = btn.closest('ytd-channel-renderer').querySelector('a#main-link[href]')?.getAttribute('href');
+                if (!key) continue;
+                const channel = channels.get(key);
+                if (channel?.done) markDone(btn);
+                else if (!channel || channel.attempts < maxAttempts) batch.set(key, btn);
+                if (batch.size === batchSize) break;
+            }
 
-            let total = document.querySelectorAll('ytd-channel-renderer').length;
-            let batch = subButtons.slice(0, batchSize);
-
-            for (const btn of batch) {
-                if (paused) break; // Check for pause
+            for (const [key, btn] of batch) {
+                if (signal.aborted) break;
+                if (!btn.isConnected) continue;
                 btn.scrollIntoView({ behavior: "smooth", block: "center" });
-                btn.click();
-
-                // Wait for menu popup to appear
-                let popup;
-                try {
-                    popup = await waitForElement('ytd-menu-popup-renderer[role="menu"]');
-                } catch (e) {
-                    continue;
-                }
-
-                // Wait for "Ninguna/None" option in the popup
-                try {
-                    await waitForElement(
-                        'tp-yt-paper-item, yt-formatted-string',
-                        popup,
-                        4000
-                    );
-                } catch (e) {
-                    continue;
-                }
-
-                const options = Array.from(popup.querySelectorAll('tp-yt-paper-item, yt-formatted-string'));
-                const ninguna = options.find(opt =>
-                    ningunaLabels.some(word => opt.textContent.trim().toLowerCase() === word.toLowerCase())
-                );
-
-                if (ninguna) {
-                    const menuItem = ninguna.closest('ytd-menu-service-item-renderer, tp-yt-paper-item');
-                    const alreadyNinguna = menuItem?.getAttribute('aria-selected') === "true" || menuItem?.classList.contains('iron-selected');
-                    if (!alreadyNinguna) {
-                        ninguna.click();
-                    }
-                    btn.style.backgroundColor = "red";
-                    btn.style.color = "#fff";
-                    btn.style.borderRadius = "20px";
-                    btn.dataset.shhhytDone = "true";
-                }
-                document.body.click();
+                const done = await setNone(btn, signal);
+                if (!done && signal.aborted) break;
+                channels.set(key, { done, attempts: (channels.get(key)?.attempts || 0) + 1 });
+                if (done) markDone(btn);
+                report(paused ? 'PAUSED' : '');
             }
 
-            let done = document.querySelectorAll('yt-button-shape button[data-shhhyt-done="true"]').length;
-            updateStatus(`ShhhYT: ${done}/${total} processed. Batch: ${batch.length}. Paused: ${paused ? "YES" : "NO"}`);
-
-            // Auto-scroll if at the bottom (load more channels)
-            if (!paused && (batch.length > 0 || subButtons.length >= batchSize)) {
+            if (!paused && batch.size) {
                 window.scrollTo(0, document.body.scrollHeight);
-                setTimeout(processBatch, 800); // Next batch after a short break
-            } else {
-                updateStatus(`ShhhYT: FINISHED. ${done} channels processed!`);
+                scheduleBatch(800);
             }
-
+            report(paused ? 'PAUSED' : batch.size ? '' : 'FINISHED');
         } finally {
-            processing = false;
+            activeBatch = undefined;
         }
     }
 
-    // MutationObserver for infinite scroll (debounced)
-    let debounceTimer;
-    let observer = new MutationObserver(() => {
-        if (debounceTimer) clearTimeout(debounceTimer);
-        debounceTimer = setTimeout(() => { if (!paused) processBatch(); }, 500);
-    });
-    let targetNode = document.querySelector('ytd-section-list-renderer') || document.body;
-    observer.observe(targetNode, { childList: true, subtree: true });
+    function markDone(btn) {
+        btn.style.backgroundColor = "red";
+        btn.style.color = "#fff";
+        btn.style.borderRadius = "20px";
+        btn.dataset.shhhytDone = "true";
+    }
 
-    setTimeout(() => {
-        // No auto-start, just update status
-        updateStatus('ShhhYT loaded. Click Start to begin.');
-    }, 1000);
+    function scheduleBatch(delay) {
+        clearTimeout(nextBatch);
+        nextBatch = setTimeout(processBatch, delay);
+    }
+
+    // Watch late-loaded channels without reacting to the status bar or menus.
+    const observer = new MutationObserver(records => {
+        if (!started || paused || activeBatch) return;
+        if (records.some(record => record.target.closest?.('ytd-channel-renderer') ||
+            Array.from(record.addedNodes).some(node =>
+                node.matches?.('ytd-channel-renderer') || node.querySelector?.('ytd-channel-renderer')))) {
+            scheduleBatch(500);
+        }
+    });
+    observer.observe(document.body, { childList: true, subtree: true, attributeFilter: ['href'] });
 
 })();
