@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>AnimeFLV episode lifecycle fixture</title>
+<h1>AnimeFLV episode lifecycle fixture</h1>
+<pre id="results" data-state="running">Running…</pre>
+<div id="player"></div>
+<input aria-label="Comment">
+<textarea aria-label="Reply"></textarea>
+<div contenteditable="true"><span id="editable">Edit me</span></div>
+<div style="height: 150vh"></div>
+
+<script>
+    window.GM = { addStyle(css) {
+        const style = document.createElement('style');
+        style.textContent = css;
+        document.head.append(style);
+    } };
+    history.replaceState(null, '', '/anime/fixture');
+    localStorage.setItem('selectedOption', 'Preferred');
+</script>
+<script src="/AnimeFLVEnhancements.js"></script>
+<script>
+    const results = document.querySelector('#results');
+    const player = document.querySelector('#player');
+    const clicks = [];
+    const checks = [];
+    const wait = (ms = 0) => new Promise(resolve => setTimeout(resolve, ms));
+    const menu = () => document.querySelector('#customMenu');
+    const button = () => document.querySelector('#animeflv-page-up, .button-85');
+    const visible = element => !!element && getComputedStyle(element).display !== 'none';
+    const key = (target = document.body) => target?.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'F2', bubbles: true, cancelable: true,
+    }));
+    const check = (pass, label) => checks.push({ pass, label });
+
+    function navigate(path, event = 'urlchange') {
+        history.pushState(null, '', path);
+        window.dispatchEvent(new Event(event));
+    }
+
+    function providers(episode, list = document.createElement('ul'), reusedOption) {
+        list.className = 'CapiTnv nav nav-pills';
+        list.replaceChildren(...['Other', 'Preferred'].map(name => {
+            const option = (name === 'Other' && reusedOption) || document.createElement('li');
+            option.title = option.textContent = name;
+            option.onclick = () => clicks.push(`${episode}:${name}`);
+            return option;
+        }));
+        player.replaceChildren(list);
+        return list;
+    }
+
+    async function run() {
+        await wait(1100);
+        check(!menu() && !button(), 'No UI on the anime detail page');
+
+        navigate('/ver/fixture-1');
+        await wait();
+        check(!menu() && !button(), 'No UI before episode providers arrive');
+        providers('first');
+        await wait(1100);
+        check(clicks.join() === 'first:Preferred', 'Delayed providers restore the saved choice once');
+        check(!!menu() && !visible(menu()), 'Episode menu starts hidden');
+        check(['input', 'textarea', '#editable'].every(selector => {
+            key(document.querySelector(selector));
+            return !visible(menu());
+        }), 'F2 does not open the menu from editable elements');
+        key();
+        check(visible(menu()), 'One F2 opens the episode menu');
+        key(document.querySelector('#optionDropdown'));
+        check(visible(menu()), 'F2 does not close the menu from its provider dropdown');
+        key();
+        check(!visible(menu()), 'One F2 closes the episode menu');
+
+        scrollTo(0, 200);
+        window.dispatchEvent(new Event('scroll'));
+        check(visible(button()), 'Scrolling reveals the Page Up button');
+        // Verify the scroll request without relying on compositor frames in a hidden tab.
+        const nativeScrollTo = window.scrollTo;
+        let scrollRequest;
+        window.scrollTo = options => {
+            scrollRequest = options;
+            nativeScrollTo.call(window, 0, options.top);
+            window.dispatchEvent(new Event('scroll'));
+        };
+        button()?.click();
+        window.scrollTo = nativeScrollTo;
+        check(scrollRequest?.behavior === 'smooth' && scrollY === 0 && !visible(button()),
+            'Page Up requests smooth scrolling to the top and hides there');
+
+        const stale = providers('stale');
+        await wait();
+        navigate('/ver/fixture-2');
+        key();
+        check(!menu() && !button(), 'Navigation tears down UI while the old providers remain');
+        stale.firstElementChild.remove();
+        await wait(1100);
+        check(!menu() && !button() && !clicks.includes('stale:Preferred'),
+            'Removing part of the old list does not reactivate it on the new episode');
+        providers('second');
+        await wait(1100);
+        check(clicks.join() === 'first:Preferred,second:Preferred' && !stale.isConnected,
+            'Navigation cancels stale auto-selection and restores the active episode once');
+
+        const list = providers('replaced');
+        await wait();
+        providers('updated', list);
+        await wait(1100);
+        check(clicks.at(-1) === 'updated:Preferred' && !clicks.includes('replaced:Preferred'),
+            'Replacing provider items in the same list cancels the previous selection');
+        key();
+        check(visible(menu()) && document.querySelectorAll('#customMenu').length === 1,
+            'Provider replacement leaves exactly one working menu');
+        const dropdown = document.querySelector('#optionDropdown');
+        if (dropdown) dropdown.value = 'Other';
+        document.querySelector('#confirmButton')?.click();
+        await wait(125);
+        check(clicks.at(-1) === 'updated:Other' && localStorage.getItem('selectedOption') === 'Other'
+            && !visible(menu()), 'Confirm selects and saves the current provider');
+
+        navigate('/ver/fixture-3');
+        const third = providers('third', list, list.firstElementChild);
+        await wait(1100);
+        check(!!menu() && clicks.at(-1) === 'third:Other',
+            'A new episode can reuse one provider node');
+
+        navigate('/anime/fixture');
+        await new Promise(resolve => {
+            window.addEventListener('popstate', resolve, { once: true });
+            history.back();
+        });
+        check(!!menu() && player.firstElementChild === third,
+            'Returning to an episode reconnects its retained provider list');
+
+        const beforeRename = clicks.length;
+        third.firstElementChild.title = 'Renamed';
+        await wait(1100);
+        check(clicks.length === beforeRename
+            && document.querySelector('#optionDropdown')?.options[0].textContent === 'Renamed',
+            'Renaming a connected provider refreshes the menu and cancels the saved click');
+
+        const former = providers('former-class');
+        const current = providers('current-class');
+        current.className = '';
+        player.prepend(former);
+        await wait();
+        former.className = '';
+        current.className = 'CapiTnv nav nav-pills';
+        await wait(1100);
+        check(former.isConnected && clicks.at(-1) === 'current-class:Other'
+            && !clicks.includes('former-class:Other'), 'Switching provider lists by class cancels the former selection');
+
+        navigate('/ver/overlap-a');
+        const older = providers('older');
+        await wait(1100);
+        navigate('/ver/overlap-b');
+        const newer = providers('newer');
+        player.append(older);
+        await wait(1100);
+        const beforeOverlap = clicks.length;
+        navigate('/ver/overlap-c');
+        await wait(1100);
+        check(older.isConnected && newer.isConnected && !menu() && !button() && clicks.length === beforeOverlap,
+            'Two retained lists from earlier episodes stay inactive while the next list is pending');
+        providers('fresh');
+        await wait(1100);
+        check(!!menu() && clicks.slice(beforeOverlap).join() === 'fresh:Other',
+            'Only the new episode selects a provider after overlapping navigation');
+
+        navigate('/anime/fixture', 'popstate');
+        providers('unsupported');
+        await wait(1100);
+        key();
+        check(!menu() && !button() && !clicks.some(click => click.startsWith('unsupported:')),
+            'Leaving an episode ignores provider-like markup and removes shortcut and button');
+    }
+
+    run().catch(error => check(false, error.stack)).finally(() => {
+        results.dataset.state = checks.every(({ pass }) => pass) ? 'pass' : 'fail';
+        results.textContent = checks.map(({ pass, label }) => `${pass ? 'PASS' : 'FAIL'} ${label}`).join('\n');
+    });
+</script>

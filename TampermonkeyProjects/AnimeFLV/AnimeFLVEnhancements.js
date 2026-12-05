@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AnimeFLV Enhancements
 // @namespace    http://tampermonkey.net/
-// @version      0.2.1
+// @version      0.2.2
 // @description  Select video provider option automatically and add a Page Up button
 // @author       JJJ
 // @match        *://*.animeflv.net/anime/*
@@ -18,14 +18,12 @@
     'use strict';
 
     // Constants
-    const CLASS_SELECTOR = '.CapiTnv.nav.nav-pills > li';
+    const LIST_SELECTOR = '.CapiTnv.nav.nav-pills';
     const STORAGE_KEY = 'selectedOption';
-    let initAttempts = 0;
-    const MAX_INIT_ATTEMPTS = 10;
 
     // CSS styles for the custom menu and Page Up button
     const menuStyles = `
-        #customMenu {
+        #customMenu.animeflv-provider-menu {
             position: fixed;
             top: 50%;
             left: 50%;
@@ -39,13 +37,13 @@
             display: none;
         }
 
-        #optionDropdown {
+        .animeflv-provider-menu #optionDropdown {
             margin-bottom: 10px;
             padding: 5px;
             width: 200px;
         }
 
-        #confirmButton {
+        .animeflv-provider-menu #confirmButton {
             padding: 5px 15px;
             background: #4CAF50;
             color: white;
@@ -55,7 +53,7 @@
             width: 100%;
         }
 
-        .button-85 {
+        #animeflv-page-up {
             padding: 0.6em 2em;
             border: none;
             outline: none;
@@ -73,7 +71,7 @@
             display: none;
         }
 
-        .button-85:before {
+        #animeflv-page-up:before {
             content: "";
             background: linear-gradient(
                 45deg,
@@ -113,7 +111,7 @@
             }
         }
 
-        .button-85:after {
+        #animeflv-page-up:after {
             z-index: -1;
             content: "";
             position: absolute;
@@ -144,182 +142,140 @@
         }
     }
 
-    // Function to wait for element
-    function waitForElement(selector, timeout = 5000) {
-        return new Promise((resolve, reject) => {
-            const element = document.querySelector(selector);
-            if (element) {
-                return resolve(element);
-            }
-
-            const observer = new MutationObserver((mutations, obs) => {
-                const element = document.querySelector(selector);
-                if (element) {
-                    obs.disconnect();
-                    resolve(element);
-                }
-            });
-
-            observer.observe(document.body, {
-                childList: true,
-                subtree: true
-            });
-
-            setTimeout(() => {
-                observer.disconnect();
-                reject(new Error(`Element ${selector} not found`));
-            }, timeout);
-        });
-    }
+    const providerName = option => option.getAttribute('title') || option.textContent.trim();
 
     // Function to create the dropdown menu
-    function createDropdownMenu(options) {
+    function createDropdownMenu(names) {
         const dropdownMenu = document.createElement('select');
         dropdownMenu.id = 'optionDropdown';
 
-        Array.from(options).forEach((option) => {
+        names.forEach(name => {
             const dropdownOption = document.createElement('option');
-            const optionText = option.getAttribute('title') || option.textContent.trim();
-            dropdownOption.value = optionText;
-            dropdownOption.textContent = optionText;
+            dropdownOption.value = name;
+            dropdownOption.textContent = name;
             dropdownMenu.appendChild(dropdownOption);
         });
 
         return dropdownMenu;
     }
 
-    // Function to toggle the menu visibility
-    function toggleMenu() {
-        const menu = document.getElementById('customMenu');
-        if (menu) {
-            menu.style.display = menu.style.display === 'none' ? 'block' : 'none';
-        }
-    }
+    function bindEpisode(path, { list, options, names }) {
+        const isCurrent = () => location.pathname === path && list.isConnected && list.matches(LIST_SELECTOR)
+            && options.every((option, index) => option.parentElement === list && providerName(option) === names[index]);
+        const saved = localStorage.getItem(STORAGE_KEY);
+        const savedOption = options[names.indexOf(saved)];
+        const autoSelect = savedOption && setTimeout(() => {
+            if (isCurrent()) savedOption.click();
+        }, 1000);
 
-    // Function to handle option selection
-    async function handleOptionSelection() {
-        const dropdown = document.getElementById('optionDropdown');
-        if (!dropdown) return;
-
-        const selectedOptionValue = dropdown.value;
-        localStorage.setItem(STORAGE_KEY, selectedOptionValue);
-
-        const options = document.querySelectorAll(CLASS_SELECTOR);
-        for (const option of options) {
-            if ((option.getAttribute('title') || option.textContent.trim()) === selectedOptionValue) {
-                try {
-                    await new Promise(resolve => setTimeout(resolve, 100));
-                    option.click();
-                    toggleMenu();
-                    break;
-                } catch (error) {
-                    console.error('Error clicking option:', error);
-                }
-            }
-        }
-    }
-
-    // Function to create the custom menu
-    function createCustomMenu() {
-        if (document.getElementById('customMenu')) return;
-
-        const options = document.querySelectorAll(CLASS_SELECTOR);
-        if (options.length === 0) return;
-
+        const listeners = new AbortController();
+        const listenerOptions = { signal: listeners.signal };
         const customMenu = document.createElement('div');
         customMenu.id = 'customMenu';
+        customMenu.className = 'animeflv-provider-menu';
+        customMenu.style.display = 'none';
 
-        const dropdownMenu = createDropdownMenu(options);
-        const selectedOptionValue = localStorage.getItem(STORAGE_KEY);
-        if (selectedOptionValue) {
-            dropdownMenu.value = selectedOptionValue;
-        }
+        const dropdownMenu = createDropdownMenu(names);
+        if (savedOption) dropdownMenu.value = saved;
 
         const confirmButton = document.createElement('button');
         confirmButton.id = 'confirmButton';
         confirmButton.textContent = 'Confirmar';
-        confirmButton.addEventListener('click', handleOptionSelection);
-
-        customMenu.appendChild(dropdownMenu);
-        customMenu.appendChild(confirmButton);
-        document.body.appendChild(customMenu);
-    }
-
-    // Function to automatically select the saved option
-    async function autoSelectOption() {
-        const selectedOptionValue = localStorage.getItem(STORAGE_KEY);
-        if (!selectedOptionValue) return;
-
-        try {
-            await waitForElement(CLASS_SELECTOR);
-            const options = document.querySelectorAll(CLASS_SELECTOR);
-
-            for (const option of options) {
-                if ((option.getAttribute('title') || option.textContent.trim()) === selectedOptionValue) {
-                    await new Promise(resolve => setTimeout(resolve, 1000));
-                    option.click();
-                    break;
-                }
-            }
-        } catch (error) {
-            console.error('Error in autoSelectOption:', error);
-        }
-    }
-
-    // Function to create the Page Up button
-    function createPageUpButton() {
-        if (document.querySelector('.button-85')) return;
+        confirmButton.addEventListener('click', () => {
+            if (!isCurrent()) return;
+            const option = options[dropdownMenu.selectedIndex];
+            if (!option) return;
+            clearTimeout(autoSelect);
+            localStorage.setItem(STORAGE_KEY, dropdownMenu.value);
+            customMenu.style.display = 'none';
+            option.click();
+        }, listenerOptions);
+        customMenu.append(dropdownMenu, confirmButton);
 
         const button = document.createElement('button');
-        button.innerHTML = 'Page Up';
-        button.className = 'button-85';
+        button.textContent = 'Page Up';
+        button.id = 'animeflv-page-up';
         button.addEventListener('click', () => {
-            window.scrollTo({
-                top: 0,
-                behavior: 'smooth'
-            });
-        });
-        document.body.appendChild(button);
+            if (isCurrent()) window.scrollTo({ top: 0, behavior: 'smooth' });
+        }, listenerOptions);
+        const updateButton = () => {
+            button.style.display = window.scrollY > 100 ? 'block' : 'none';
+        };
+        updateButton();
+        document.body.append(customMenu, button);
+
+        window.addEventListener('scroll', updateButton, listenerOptions);
+        document.addEventListener('keydown', event => {
+            if (event.key !== 'F2' || event.repeat || !isCurrent()) return;
+            const target = event.target;
+            if (target.isContentEditable || target.closest?.('input, textarea, select')) return;
+            customMenu.style.display = customMenu.style.display === 'none' ? 'block' : 'none';
+        }, listenerOptions);
+
+        return () => {
+            clearTimeout(autoSelect);
+            listeners.abort();
+            customMenu.remove();
+            button.remove();
+        };
     }
 
-    // Function to toggle the Page Up button visibility
-    function togglePageUpButton() {
-        const button = document.querySelector('.button-85');
-        if (button) {
-            button.style.display = window.scrollY > 100 ? 'block' : 'none';
+    let path;
+    let active;
+    const providerOwners = new WeakMap();
+    let stylesAdded = false;
+    const observer = new MutationObserver(syncEpisode);
+
+    function findProviders() {
+        for (const list of document.querySelectorAll(LIST_SELECTOR)) {
+            const options = [...list.querySelectorAll(':scope > li')];
+            if (!options.length) continue;
+            const names = options.map(providerName);
+            // An unchanged subset of an earlier episode's list can linger during navigation.
+            const owner = providerOwners.get(list);
+            if (owner && path !== owner.path
+                && options.every((option, index) => owner.names.get(option) === names[index])) continue;
+            return { list, options, names };
         }
     }
 
-    // Function to initialize the script
-    async function init() {
-        try {
-            await addStyles(menuStyles);
-            createPageUpButton();
-
-            await waitForElement(CLASS_SELECTOR);
-            createCustomMenu();
-            await autoSelectOption();
-
-            window.addEventListener('scroll', togglePageUpButton);
-            document.addEventListener('keydown', (event) => {
-                if (event.key === 'F2') {
-                    toggleMenu();
-                }
-            });
-
-        } catch (error) {
-            console.error('Init error:', error);
-            initAttempts++;
-            if (initAttempts < MAX_INIT_ATTEMPTS) {
-                setTimeout(init, 1000);
+    function syncEpisode() {
+        const nextPath = location.pathname;
+        const isEpisode = /^\/ver\/.+/.test(nextPath);
+        if (nextPath !== path) {
+            active?.dispose();
+            active = undefined;
+            observer.disconnect();
+            path = nextPath;
+            if (isEpisode) {
+                observer.observe(document.body, {
+                    subtree: true, childList: true, characterData: true, attributeFilter: ['class', 'title']
+                });
             }
         }
+        if (!isEpisode) return;
+
+        const providers = findProviders();
+        if (active && providers?.list === active.list && providers.options.length === active.options.length
+            && providers.options.every((option, index) =>
+                option === active.options[index] && providers.names[index] === active.names[index])) return;
+
+        active?.dispose();
+        active = undefined;
+        if (!providers) return;
+
+        if (!stylesAdded) {
+            stylesAdded = true;
+            addStyles(menuStyles);
+        }
+        providerOwners.set(providers.list, {
+            path,
+            names: new WeakMap(providers.options.map((option, index) => [option, providers.names[index]]))
+        });
+        active = { ...providers, dispose: bindEpisode(path, providers) };
     }
 
-    // Start the script
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', () => setTimeout(init, 1000));
-    } else {
-        setTimeout(init, 1000);
-    }
+    window.addEventListener('urlchange', syncEpisode);
+    window.addEventListener('popstate', syncEpisode);
+    syncEpisode();
 })();
