@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>ShhhYT browser regression fixture</title>
+<body>
+<h1>ShhhYT browser regression fixture</h1>
+<ytd-section-list-renderer></ytd-section-list-renderer>
+<ytd-menu-popup-renderer role="menu" hidden></ytd-menu-popup-renderer>
+<pre id="result">Running…</pre>
+<script>
+const list = document.querySelector('ytd-section-list-renderer');
+const popup = document.querySelector('[role="menu"]');
+const events = [];
+let owner;
+document.body.addEventListener('click', event => {
+    if (event.target !== document.body) return;
+    events.push('close:' + owner);
+    owner = undefined;
+    popup.hidden = true;
+});
+function channel(id, label, menu, hasHref = true) {
+    const row = document.createElement('ytd-channel-renderer');
+    row.style.display = 'block';
+    row.innerHTML = '<a id="main-link"' + (hasHref ? ' href="/@' + id + '"' : '') + '>' + id + '</a> ' +
+        '<yt-button-shape><button><span>' + label + '</span></button></yt-button-shape>';
+    const button = row.querySelector('button');
+    button.onclick = () => {
+        if (owner) events.push('stale:' + owner);
+        owner = id;
+        events.push('open:' + id);
+        popup.replaceChildren();
+        if (menu === 'absent') return;
+        if (menu === 'empty') {
+            setTimeout(() => {
+                owner = id;
+                popup.hidden = false;
+            }, 90);
+            return;
+        }
+        popup.hidden = false;
+        const item = document.createElement('tp-yt-paper-item');
+        item.innerHTML = '<yt-formatted-string>' + (menu === 'selected' ? 'Ninguna' : 'None') + '</yt-formatted-string>';
+        if (menu === 'selected') item.classList.add('iron-selected');
+        item.onclick = () => events.push('select:' + id);
+        const container = document.createElement('ytd-menu-service-item-renderer');
+        container.append(item);
+        const append = () => { if (owner === id) popup.append(container); };
+        if (menu === 'delayed') {
+            popup.innerHTML = '<yt-formatted-string>All</yt-formatted-string>';
+            setTimeout(append, 90);
+        } else append();
+    };
+    list.append(row);
+    return button;
+}
+const empty = channel('empty', 'Subscribed', 'empty');
+const selected = channel('selected', 'Suscrito', 'selected');
+const delayed = channel('delayed', 'Subscribed', 'delayed');
+const absent = channel('absent', 'Subscribed', 'absent');
+</script>
+<script src="../ShhhYT.js"></script>
+<script>
+const result = document.querySelector('#result');
+const start = document.querySelector('#shhhyt-start-btn');
+const toggle = document.querySelector('#shhhyt-toggle-btn');
+const status = document.querySelector('#shhhyt-status-msg');
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+function assert(condition, message) {
+    if (!condition) throw new Error(message + '\nEvents: ' + events.join(', ') + '\nStatus: ' + status.textContent);
+}
+async function until(condition, message, timeout = 2000) {
+    const deadline = performance.now() + timeout;
+    while (!condition() && performance.now() < deadline) await delay(25);
+    assert(condition(), message);
+}
+(async () => {
+    // A section mutation before Start must not change notification settings.
+    list.append(document.createElement('div'));
+    await delay(650);
+    assert(events.length === 0, 'A list mutation started processing before Start');
+
+    start.click();
+    assert(events[0] === 'open:empty' && popup.hidden, 'Expected an opening menu');
+    toggle.click();
+    await delay(200);
+    assert(popup.hidden && events.join(',') === 'open:empty,close:empty',
+        'Pause left a late-opening menu visible');
+
+    toggle.click();
+    await until(() => !popup.hidden, 'Empty menu did not open');
+    toggle.click();
+    await until(() => popup.hidden, 'Pause left the active menu open');
+    await delay(850);
+    assert(events.join(',') === 'open:empty,close:empty,open:empty,close:empty',
+        'Pause advanced to another channel');
+    assert(toggle.textContent === 'Resume' && /PAUSED/i.test(status.textContent), 'Missing paused state');
+
+    toggle.click();
+    await until(() => /FINISHED/.test(status.textContent), 'Retries did not terminate', 23000);
+    assert(events.filter(event => event === 'open:empty').length === 4, 'Empty menu did not get two attempts after Resume');
+    assert(events.filter(event => event === 'open:absent').length === 2, 'Missing popup did not get exactly two attempts');
+    assert(!events.some(event => event.startsWith('stale:')), 'A failed lookup left a stale menu');
+    assert(events.filter(event => event.startsWith('select:')).join(',') === 'select:delayed',
+        'Expected only the delayed None option to be clicked');
+    assert(selected.style.backgroundColor === 'red' && delayed.style.backgroundColor === 'red',
+        'Completed channels were not marked');
+    assert(!empty.style.backgroundColor && !absent.style.backgroundColor && popup.hidden,
+        'Failed channels were marked as completed or left the menu open');
+    assert(/\b2 completed.*2 failed/i.test(status.textContent), 'Completed and failed totals were not separate');
+
+    selected.closest('ytd-channel-renderer').remove();
+    delayed.closest('ytd-channel-renderer').remove();
+    empty.closest('ytd-channel-renderer').remove();
+    channel('empty', 'Subscribed', 'empty');
+    const late = channel('late', 'Subscribed', 'selected', false);
+    await delay(850);
+    assert(!events.includes('open:late'), 'A channel was processed before its stable link appeared');
+    late.closest('ytd-channel-renderer').querySelector('#main-link').setAttribute('href', '/@late');
+    await until(() => /ShhhYT: 3 completed.*2 failed/i.test(status.textContent),
+        'Late-loaded channel was not processed or totals changed with the rendered rows');
+    assert(events.filter(event => event === 'open:empty' || event === 'open:absent').length === 6,
+        'Late-loaded channels restarted exhausted retries');
+    result.textContent = 'PASS — Start, Pause/Resume, empty/missing menu cleanup and bounded retries, delayed None, selected Ninguna, totals, late channel';
+    result.dataset.outcome = 'PASS';
+})().catch(error => {
+    result.textContent = 'FAIL — ' + error.message;
+    result.dataset.outcome = 'FAIL';
+});
+</script>
