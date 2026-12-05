@@ -2,7 +2,7 @@
 // @name         YouTube Subscription Visibility Manager
 // @namespace    http://tampermonkey.net/
 // @author       JJJ
-// @version      0.1.4  
+// @version      0.1.5
 // @description  Control which subscribed channels are visible in the YouTube subscriptions feed without unsubscribing.
 // @match        https://www.youtube.com/*
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=youtube.com
@@ -15,8 +15,9 @@
 
     const Config = {
         appName: 'YT Subscription Visibility Manager',
-        version: '0.1.4',
+        version: '0.1.5',
         storageKey: 'ytsvm_data_v014',
+        visibilityBatchSize: 100,
 
         routes: {
             subscriptions: '/feed/subscriptions'
@@ -120,6 +121,7 @@
         lastContextChannelDataList: [],
         lastMenuDisableActionAt: 0,
         bulkEnableSnapshot: [],
+        pendingVisibilityBatch: null,
         settingsDraft: {
             oauthClientId: '',
             defaultStateForNewChannels: false,
@@ -381,7 +383,7 @@
             }
         },
 
-        save() {
+        save(requireSuccess = false) {
             try {
                 const payload = {
                     channels: AppState.channels,
@@ -392,6 +394,7 @@
                 localStorage.setItem(Config.storageKey, JSON.stringify(payload));
             } catch (error) {
                 Logger.error('Failed to save storage.', error);
+                if (requireSuccess) throw error;
             }
         },
 
@@ -663,24 +666,38 @@
         },
 
         setEnabledMany(channelKeys, enabled) {
-            let changed = 0;
-
-            for (const key of channelKeys) {
-                const item = AppState.channels[key];
-                if (!item) continue;
-
-                if (item.enabled !== Boolean(enabled)) {
-                    item.enabled = Boolean(enabled);
-                    item.updatedAt = Utils.now();
-                    changed += 1;
+            const applied = [];
+            let skipped = 0;
+            for (let offset = 0; offset < channelKeys.length; offset += Config.visibilityBatchSize) {
+                const chunk = channelKeys.slice(offset, offset + Config.visibilityBatchSize);
+                const previous = new Map();
+                for (const key of chunk) {
+                    const channel = AppState.channels[key];
+                    if (!channel) {
+                        skipped += 1;
+                        continue;
+                    }
+                    // A matching in-memory value does not prove a previous save succeeded.
+                    previous.set(key, channel);
+                    if (channel.enabled !== enabled) {
+                        AppState.channels[key] = { ...channel, enabled, updatedAt: Utils.now() };
+                    }
                 }
+                if (!previous.size) continue;
+
+                try {
+                    Storage.save(true);
+                } catch {
+                    for (const [key, channel] of previous) AppState.channels[key] = channel;
+                    return {
+                        applied, skipped, failed: [...previous.keys()],
+                        notAttempted: channelKeys.slice(offset + chunk.length)
+                    };
+                }
+                applied.push(...previous.keys());
             }
 
-            if (changed > 0) {
-                Storage.save();
-            }
-
-            return changed;
+            return { applied, skipped, failed: [], notAttempted: [] };
         },
 
         getAllChannels() {
@@ -2235,7 +2252,7 @@
             }
 
             fillEl.style.width = '0%';
-            textEl.textContent = 'Idle';
+            textEl.textContent = AppState.pendingVisibilityBatch?.status || 'Idle';
         },
 
         getFilteredChannels() {
@@ -2269,82 +2286,68 @@
         },
 
         applyBulkToAll(enabled) {
-
-            const allChannels = ChannelStore.getAllChannels();
-            const allKeys = allChannels.map(ch => ch.key);
-
-            if (enabled) {
-
-                AppState.bulkEnableSnapshot = allChannels
-                    .filter(ch => !ch.enabled)
-                    .map(ch => ch.key);
-            }
-
-            const changed = ChannelStore.setEnabledMany(allKeys, enabled);
-
-            if (changed > 0) {
-                if (Utils.isSubscriptionsPage()) {
-                    FilterEngine.refreshVisibleCardsWithRetry();
-                }
-                this.renderActiveTab();
-
-                if (enabled && AppState.bulkEnableSnapshot && AppState.bulkEnableSnapshot.length > 0) {
-                    this.renderStatusBar(`Enabled ${changed} channels. Click "Undo Enable All" to restore.`);
-
-                    this._injectUndoEnableAll();
-                } else {
-                    this.renderStatusBar(`${enabled ? 'Enabled' : 'Disabled'} ${changed} channels.`);
-                }
-            } else {
-                this.renderStatusBar(`No channels needed to be ${enabled ? 'enabled' : 'disabled'}.`);
-            }
-        },
-
-        _injectUndoEnableAll() {
-            const toolbar = document.getElementById('ytsvm-toolbar');
-            if (!toolbar) return;
-            if (toolbar.querySelector('#ytsvm-undo-enable-all-btn')) return;
-
-            const btn = Utils.createElement('button', {
-                id: 'ytsvm-undo-enable-all-btn',
-                className: 'ytsvm-btn ytsvm-btn-primary',
-                text: 'Undo Enable All'
-            });
-
-            btn.addEventListener('click', () => {
-                const snapshot = AppState.bulkEnableSnapshot || [];
-                if (snapshot.length > 0) {
-                    ChannelStore.setEnabledMany(snapshot, false);
-                    AppState.bulkEnableSnapshot = [];
-                    if (Utils.isSubscriptionsPage()) {
-                        FilterEngine.refreshVisibleCardsWithRetry();
-                    }
-                    this.renderActiveTab();
-                    this.renderStatusBar(`Restored: ${snapshot.length} channels disabled.`);
-                }
-            });
-
-            toolbar.appendChild(btn);
+            this.startVisibilityBatch(ChannelStore.getAllChannels(), enabled, enabled ? 'Enable All' : 'Disable All');
         },
 
         applyBulkToFiltered(enabled) {
-            const filteredKeys = this.getFilteredChannels().map(channel => channel.key);
-            const changed = ChannelStore.setEnabledMany(filteredKeys, enabled);
+            this.startVisibilityBatch(this.getFilteredChannels(), enabled, enabled ? 'Enable Filtered' : 'Disable Filtered');
+        },
 
-            if (changed > 0) {
-                if (Utils.isSubscriptionsPage()) {
-                    FilterEngine.refreshVisibleCardsWithRetry();
-                }
-                this.renderActiveTab();
-                this.renderStatusBar(`${enabled ? 'Enabled' : 'Disabled'} ${changed} filtered channels.`);
-            } else {
-                this.renderStatusBar(`No filtered channels needed to be ${enabled ? 'enabled' : 'disabled'}.`);
-            }
+        undoEnableAll() {
+            if (AppState.pendingVisibilityBatch || !AppState.bulkEnableSnapshot.length) return;
+            const channels = AppState.bulkEnableSnapshot.map(key => AppState.channels[key]).filter(Boolean);
+            this.startVisibilityBatch(channels, false, 'Undo Enable All');
+        },
+
+        startVisibilityBatch(channels, enabled, label) {
+            if (AppState.pendingVisibilityBatch) return;
+            const keys = channels.filter(channel => channel.enabled !== enabled).map(channel => channel.key);
+            AppState.bulkEnableSnapshot = [];
+            this.runVisibilityBatch({ enabled, label, applied: 0, skipped: 0 }, keys);
+        },
+
+        runVisibilityBatch(batch, keys) {
+            const { applied, skipped, failed, notAttempted } = ChannelStore.setEnabledMany(keys, batch.enabled);
+            batch.applied += applied.length;
+            batch.skipped += skipped;
+            if (batch.label === 'Enable All') AppState.bulkEnableSnapshot.push(...applied);
+            batch.unresolved = [...failed, ...notAttempted];
+            batch.status = `${batch.label}: ${batch.applied} applied, ${failed.length} failed, ${notAttempted.length} not attempted.`;
+            if (batch.skipped) batch.status += ` ${batch.skipped} no longer available.`;
+            AppState.pendingVisibilityBatch = batch.unresolved.length ? batch : null;
+
+            if (applied.length && Utils.isSubscriptionsPage()) FilterEngine.refreshVisibleCardsWithRetry();
+            this.renderActiveTab();
+            this.renderStatusBar(batch.status);
+        },
+
+        retryBulk() {
+            const batch = AppState.pendingVisibilityBatch;
+            if (batch) this.runVisibilityBatch(batch, batch.unresolved);
+        },
+
+        cancelBulk() {
+            const batch = AppState.pendingVisibilityBatch;
+            if (!batch) return;
+            AppState.pendingVisibilityBatch = null;
+            this.renderActiveTab();
+            this.renderStatusBar(`Retry cancelled. ${batch.status}`);
         },
 
         renderToolbar() {
             const toolbar = document.getElementById('ytsvm-toolbar');
             if (!toolbar) return;
+
+            if (AppState.pendingVisibilityBatch) {
+                toolbar.style.display = 'flex';
+                toolbar.innerHTML = `
+                    <button class="ytsvm-btn ytsvm-btn-primary" id="ytsvm-retry-bulk-btn">Retry Remaining</button>
+                    <button class="ytsvm-btn" id="ytsvm-cancel-bulk-btn">Cancel Retry</button>
+                `;
+                toolbar.querySelector('#ytsvm-retry-bulk-btn').addEventListener('click', () => this.retryBulk());
+                toolbar.querySelector('#ytsvm-cancel-bulk-btn').addEventListener('click', () => this.cancelBulk());
+                return;
+            }
 
             if (AppState.activeTab === 'settings') {
                 toolbar.style.display = 'none';
@@ -2353,19 +2356,20 @@
             }
 
             const filteredCount = this.getFilteredChannels().length;
-
             toolbar.style.display = 'flex';
             toolbar.innerHTML = `
                 <button class="ytsvm-btn" id="ytsvm-enable-all-btn">Enable All</button>
                 <button class="ytsvm-btn" id="ytsvm-disable-all-btn">Disable All</button>
                 <button class="ytsvm-btn" id="ytsvm-enable-filtered-btn">Enable Filtered (${filteredCount})</button>
                 <button class="ytsvm-btn" id="ytsvm-disable-filtered-btn">Disable Filtered (${filteredCount})</button>
+                ${AppState.bulkEnableSnapshot.length ? '<button class="ytsvm-btn ytsvm-btn-primary" id="ytsvm-undo-enable-all-btn">Undo Enable All</button>' : ''}
             `;
 
             document.getElementById('ytsvm-enable-all-btn')?.addEventListener('click', () => this.applyBulkToAll(true));
             document.getElementById('ytsvm-disable-all-btn')?.addEventListener('click', () => this.applyBulkToAll(false));
             document.getElementById('ytsvm-enable-filtered-btn')?.addEventListener('click', () => this.applyBulkToFiltered(true));
             document.getElementById('ytsvm-disable-filtered-btn')?.addEventListener('click', () => this.applyBulkToFiltered(false));
+            document.getElementById('ytsvm-undo-enable-all-btn')?.addEventListener('click', () => this.undoEnableAll());
         },
 
 
@@ -2520,6 +2524,8 @@
 
             try {
                 Storage.importData(parsed);
+                AppState.pendingVisibilityBatch = null;
+                AppState.bulkEnableSnapshot = [];
                 this.syncSettingsDraftFromState();
                 this.updateSettingsStatusFields();
                 this.renderActiveTab();
@@ -3660,10 +3666,12 @@
 
                 GM_registerMenuCommand('Enable All Channels', () => {
                     UI.applyBulkToAll(true);
+                    if (AppState.pendingVisibilityBatch && !AppState.modalOpen) UI.open();
                 });
 
                 GM_registerMenuCommand('Disable All Channels', () => {
                     UI.applyBulkToAll(false);
+                    if (AppState.pendingVisibilityBatch && !AppState.modalOpen) UI.open();
                 });
             }
 
