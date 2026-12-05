@@ -1,0 +1,81 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>YouTube Enchantments navigation fixture</title>
+<h1>YouTube Enchantments navigation fixture</h1>
+<pre id="results">RUNNING</pre>
+<script>
+    // Keep the fixture off YouTube and disable automations unrelated to navigation.
+    window.GM_getValue = () => ({
+        autoLikeEnabled: false, adBlockBypassEnabled: false,
+        removeGamesEnabled: false, loggingEnabled: false
+    });
+    window.GM_setValue = () => {};
+    let menuCount = 0;
+    window.GM_registerMenuCommand = () => { menuCount++; };
+    let scrollCalls = 0;
+    window.scrollBy = () => { scrollCalls++; };
+</script>
+<script src="../YouTubeEnchantments.js"></script>
+<script>
+    const results = document.querySelector('#results');
+    const verdicts = [];
+    const record = (label, pass) => {
+        verdicts.push(`${pass ? 'PASS' : 'FAIL'} ${label}`);
+        results.textContent = verdicts.join('\n');
+    };
+    const key = key => document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    const settle = () => new Promise(resolve => setTimeout(resolve, 100));
+    const finish = () => document.dispatchEvent(new Event('yt-navigate-finish'));
+    const dialogs = () => document.querySelectorAll('#youtube-enchantments-settings');
+    const visible = wrapper => (wrapper?.querySelector('.dpe-dialog')?.getBoundingClientRect().height ?? 0) > 0;
+
+    (async () => {
+        const watch = new URL('/watch?v=watch01', location.href);
+        history.replaceState(null, '', watch);
+        finish();
+
+        key('F2');
+        const dialog = dialogs()[0];
+        record('Watch opens one visible settings dialog with one menu registration',
+            dialogs().length === 1 && visible(dialog) && menuCount === 1);
+        key('F2');
+
+        key('PageDown');
+        await settle();
+        record('Auto-scroll runs on Watch', scrollCalls > 0);
+        history.pushState(null, '', '/shorts/short01');
+        finish();
+        const watchScrollCalls = scrollCalls;
+        await settle();
+        record('Watch scroll callbacks stop on Shorts', scrollCalls === watchScrollCalls);
+        key('F2');
+        record('Shorts reuses the same settings dialog', dialogs().length === 1 &&
+            dialogs()[0] === dialog && visible(dialog));
+        key('F2');
+
+        key('PageDown');
+        await settle();
+        record('Auto-scroll can start again on Shorts', scrollCalls > watchScrollCalls);
+        const back = new Promise(resolve => window.addEventListener('popstate', resolve, { once: true }));
+        history.back();
+        await back;
+        const shortsScrollCalls = scrollCalls;
+        // A subsequent finish must not mask missing popstate cleanup.
+        await settle();
+        record('Shorts scroll callbacks stop on browser Back',
+            location.href === watch.href && scrollCalls === shortsScrollCalls);
+        finish();
+        key('F2');
+        const settings = [...(dialog?.querySelectorAll('[data-setting]') ?? [])];
+        record('Back keeps one working settings dialog, menu, and set of controls',
+            dialogs().length === 1 && dialogs()[0] === dialog && visible(dialog) && menuCount === 1 &&
+            settings.length === 9 && new Set(settings.map(input => input.dataset.setting)).size === 9 &&
+            dialog.querySelectorAll('button').length === 2);
+        key('F2');
+        record('One F2 press closes the settings dialog', !visible(dialog));
+        results.dataset.status = verdicts.every(line => line.startsWith('PASS')) ? 'pass' : 'fail';
+    })().catch(error => {
+        record(error.message, false);
+        results.dataset.status = 'fail';
+    });
+</script>
