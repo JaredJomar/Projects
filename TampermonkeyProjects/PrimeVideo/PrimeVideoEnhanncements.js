@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Prime Video Enchantments
 // @namespace    http://tampermonkey.net/
-// @version      0.2.5
+// @version      0.2.6
 // @description  Enhancements for Prime Video player: auto Fullscreen, skip intro, skip credits, and more.
 // @author       JJJ
 // @match        https://www.amazon.com/gp/video/*
@@ -37,7 +37,19 @@
 
     let settingsReturnFocus;
 
-    function showSettingsDialog() {
+    function hasVisibleVideo(container) {
+        return [...container.querySelectorAll('video')].some(video =>
+            video.checkVisibility({ visibilityProperty: true, opacityProperty: true }));
+    }
+
+    function findPlaybackContainer() {
+        // The web player owns both the video surface and its sibling controls.
+        const players = [...document.querySelectorAll('#dv-web-player, .rendererContainer')].filter(hasVisibleVideo);
+        const fullscreen = document.fullscreenElement;
+        return players.find(player => fullscreen?.contains(player)) ?? players[0];
+    }
+
+    function showSettingsDialog(player = findPlaybackContainer()) {
         if (document.getElementById('primeVideoEnchantmentsDialog')) return;
 
         const dialogHTML = `
@@ -179,8 +191,8 @@
         dialogWrapper.innerHTML = styleSheet + dialogHTML;
         const fullscreen = document.fullscreenElement;
         // The overlay must be inside a fullscreen player to remain interactive.
-        const mount = fullscreen && fullscreen !== document.documentElement &&
-            fullscreen.querySelector('.rendererContainer video') ? fullscreen : document.body;
+        const mount = player && fullscreen !== document.documentElement &&
+            fullscreen?.contains(player) ? fullscreen : document.body;
         settingsReturnFocus = document.activeElement;
         mount.appendChild(dialogWrapper);
 
@@ -255,7 +267,7 @@
     const observer = new MutationObserver(handleSkipActions);
     observer.observe(document.body, { childList: true, subtree: true });
 
-    GM_registerMenuCommand('Prime Video Enchantments', showSettingsDialog);
+    GM_registerMenuCommand('Prime Video Enchantments', () => showSettingsDialog());
 
     document.addEventListener('keyup', (event) => {
         if (event.key !== 'F2' && event.key !== 'Escape') return;
@@ -275,16 +287,16 @@
 
         // Prime can add the player on a detail page without navigating.
         if (!/^\/(?:.*\/)?gp\/video\//.test(location.pathname)) return;
-        const player = [...document.querySelectorAll('.rendererContainer')].find(container =>
-            container.querySelector('video') && container.checkVisibility({ visibilityProperty: true, opacityProperty: true }));
+        const player = findPlaybackContainer();
         if (!player || (!pageTarget && !player.contains(target))) return;
 
         const fullscreen = document.fullscreenElement;
         const fullscreenCanHostSettings = fullscreen?.contains(player);
         if (event.key === 'F2' && !dialog) {
-            if (!fullscreen || fullscreenCanHostSettings) showSettingsDialog();
+            if (!fullscreen || fullscreenCanHostSettings) showSettingsDialog(player);
         } else if (event.key === 'Escape' && !dialog && fullscreen &&
-            (fullscreenCanHostSettings || player.contains(fullscreen))) {
+            (fullscreenCanHostSettings || (player.contains(fullscreen) &&
+                (fullscreen.matches('video') || hasVisibleVideo(fullscreen))))) {
             document.exitFullscreen();
         }
     });
