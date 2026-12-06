@@ -41,12 +41,65 @@ const player = `<section class="rendererContainer" tabindex="0"><video></video>
     <div contenteditable="true"><span id="editor">Edit me</span></div>
     <input id="player-input"></section>`;
 
+test('F2 works on the Prime web player and controls beside its video surface', async t => {
+    const page = await fixture(t, '/gp/video/detail/fixture', `
+        <div id="dv-web-player" tabindex="-1">
+            <div class="atvwebplayersdk-video-surface"><video></video></div>
+            <div class="atvwebplayersdk-player-container"><button id="play">Play</button></div>
+        </div>`);
+    const root = page.locator('#dv-web-player');
+    await root.focus();
+    await page.keyboard.press('F2');
+    assert.equal(await page.locator(settings).isVisible(), true);
+    await page.keyboard.press('F2');
+    assert.equal(await page.locator(settings).count(), 0);
+    assert.equal(await root.evaluate(el => document.activeElement === el), true);
+
+    await root.evaluate(el => el.requestFullscreen());
+    await page.locator('#play').focus();
+    await page.keyboard.press('F2');
+    await page.locator('#cancelSettingsButton').click();
+    assert.equal(await root.evaluate(el => document.fullscreenElement === el), true);
+    assert.equal(await page.locator('#play').evaluate(el => document.activeElement === el), true);
+    await page.locator('#play').dispatchEvent('keyup', { key: 'Escape' });
+    await page.waitForFunction(() => !document.fullscreenElement);
+});
+
 test('catalog and hidden player do not get playback shortcuts', async t => {
-    const page = await fixture(t, '/gp/video/storefront', `<div hidden>${player}</div>`);
+    const page = await fixture(t, '/gp/video/storefront', `
+        <div id="dv-web-player">Inactive player shell<div hidden>${player}</div></div>`);
     await page.keyboard.press('F2');
     assert.equal(await page.locator(settings).count(), 0);
     await page.keyboard.press('Escape');
     assert.equal(await page.evaluate(() => fullscreenExits), 0);
+});
+
+test('F2 and the menu stay usable in a nested legacy player fullscreen', async t => {
+    const page = await fixture(t, '/gp/video/detail/fixture', `<div id="dv-web-player">${player}</div>`);
+    const renderer = page.locator('.rendererContainer');
+    await renderer.evaluate(el => el.requestFullscreen());
+    await renderer.focus();
+    await page.keyboard.press('F2');
+    assert.equal(await renderer.locator(settings).count(), 1);
+    await page.locator('#cancelSettingsButton').click();
+    await page.evaluate(() => openSettings());
+    assert.equal(await renderer.locator(settings).count(), 1);
+    await page.locator('#cancelSettingsButton').click();
+});
+
+test('Escape distinguishes a fullscreen panel from native video fullscreen', async t => {
+    const page = await fixture(t, '/gp/video/detail/fixture',
+        '<div id="dv-web-player"><video id="playback"></video><section id="panel"><video hidden></video></section></div>');
+    await page.locator('#panel').evaluate(el => el.requestFullscreen());
+    await page.locator('body').dispatchEvent('keyup', { key: 'Escape' });
+    assert.equal(await page.evaluate(() => fullscreenExits), 0);
+    await page.evaluate(() => document.exitFullscreen());
+    await page.locator('#playback').evaluate(el => el.requestFullscreen());
+    await page.locator('body').dispatchEvent('keyup', { key: 'F2' });
+    assert.equal(await page.locator(settings).count(), 0);
+    await page.locator('body').dispatchEvent('keyup', { key: 'Escape' });
+    assert.equal(await page.evaluate(() => fullscreenExits), 2);
+    await page.waitForFunction(() => !document.fullscreenElement);
 });
 
 test('localized detail route supports F2 after playback starts and stops after SPA navigation', async t => {
