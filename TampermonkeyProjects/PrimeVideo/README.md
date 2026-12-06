@@ -47,6 +47,9 @@ With Playwright and its Chromium browser installed, run `node --test Tampermonke
 
 ## Version History
 
+### v0.2.6
+- Restored F2 when Prime Video focuses the web player or its playback controls.
+
 ### v0.2.5
 - Limited F2 and Escape to playback and settings, so they no longer interfere with browsing or editing.
 
@@ -73,5 +76,5 @@ With Playwright and its Chromium browser installed, run `node --test Tampermonke
 <div align="center">
 <img src="https://www.google.com/s2/favicons?sz=64&domain=amazon.com" alt="Prime Video Icon">
 
-**Current Version: 0.2.5**
+**Current Version: 0.2.6**
 </div>
