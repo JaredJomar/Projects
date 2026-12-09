@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Outlook Smart Email Filter Manager
 // @namespace    http://tampermonkey.net/
-// @version      0.0.5
+// @version      0.0.6
 // @description  Manage Outlook Web App email filters with a popup. Features:
 //               - Press F2 to open filter selection
 //               - Left/Right arrows to navigate between emails
@@ -29,8 +29,6 @@
     const FILTER_COOLDOWN = 2000;
     const POLL_INTERVAL = 150;
     const POLL_TIMEOUT = 4000;
-    const FILTER_ITEM = '[role="menuitemradio"][name="viewFilter"]';
-    const MENU = '[role="menu"]';
     const SVG_NS = "http://www.w3.org/2000/svg";
 
     // =====================================
@@ -132,12 +130,12 @@
     // State
     // =====================================
     let selectedFilter = localStorage.getItem(STORAGE_KEY) || "Unread";
-    let currentRoute = location.href;
+    let currentRoute = '';
+    let currentFolder = null;
     let lastFilterApplied = Date.now();
     let popup = null;
     let isPopupOpen = false;
     let filterAttempt = null;
-    let outgoingOpening = null;
 
     // =====================================
     // Logging
@@ -302,17 +300,17 @@
         updateChipStyles();
         setStatus('ok', filter);
         closePopup();
-        applyFilter(filter);
+        beginFilter(filter);
     }
 
     function updateChipStyles() {
-        popup.querySelectorAll('.ofm-chip').forEach(chip => {
+        document.querySelectorAll('.ofm-chip').forEach(chip => {
             chip.classList.toggle('ofm-active', chip.dataset.filter === selectedFilter);
         });
     }
 
     function setStatus(type, label) {
-        const s = popup?.querySelector('#ofm-status');
+        const s = document.getElementById('ofm-status');
         if (!s) return;
         while (s.firstChild) s.removeChild(s.firstChild);
         if (type === 'ok') {
@@ -331,29 +329,19 @@
     }
 
     function openPopup() {
-        if (!popup.isConnected) {
-            cancelFilterAttempt();
-            document.getElementById('ofm-popup')?.remove();
-            popup = createFilterPopup();
-            document.body.appendChild(popup);
-        }
-        const panel = popup;
-        panel.classList.add('ofm-visible');
-        requestAnimationFrame(() => requestAnimationFrame(() => {
-            if (popup === panel && isPopupOpen) panel.classList.add('ofm-open');
-        }));
+        if (!popup) return;
+        popup.classList.add('ofm-visible');
+        requestAnimationFrame(() => requestAnimationFrame(() => popup.classList.add('ofm-open')));
         isPopupOpen = true;
-        panel.querySelector('#ofm-close').focus();
+        const closeBtn = document.getElementById('ofm-close');
+        if (closeBtn) closeBtn.focus();
     }
 
     function closePopup() {
         if (!popup) return;
-        const panel = popup;
-        panel.classList.remove('ofm-open');
+        popup.classList.remove('ofm-open');
         isPopupOpen = false;
-        setTimeout(() => {
-            if (popup === panel && !isPopupOpen) panel.classList.remove('ofm-visible');
-        }, 160);
+        setTimeout(() => { if (!isPopupOpen) popup.classList.remove('ofm-visible'); }, 160);
     }
 
     function togglePopup() { isPopupOpen ? closePopup() : openPopup(); }
@@ -369,18 +357,22 @@
         return path.includes(ROUTES.INBOX) && !path.includes('/id/');
     }
 
+    function selectedFolderName() {
+        const folder = document.querySelector('[role="treeitem"][data-folder-name][aria-selected="true"]');
+        return folder?.getAttribute('data-folder-name')?.trim().toLowerCase() || null;
+    }
+
     function handleRouteChange() {
-        const newRoute = location.href;
-        if (newRoute !== currentRoute) {
-            if (filterAttempt?.opening) {
-                outgoingOpening = filterAttempt.opening;
-                outgoingOpening.menu ||= findFilterMenu(outgoingOpening.button);
-            }
-            cancelFilterAttempt();
+        const newRoute = window.location.href;
+        const folder = selectedFolderName();
+        const folderChanged = Boolean(currentFolder && folder && folder !== currentFolder);
+        if (folder) currentFolder = folder;
+        if (newRoute !== currentRoute || folderChanged) {
+            cancelFilter();
             currentRoute = newRoute;
-            if (isValidRoute() && Date.now() - lastFilterApplied > FILTER_COOLDOWN) {
-                lastFilterApplied = Date.now();
-                applyFilter(selectedFilter, true);
+            if (isValidRoute() && !['sent items', 'drafts'].includes(folder)) {
+                const delay = Math.max(150, FILTER_COOLDOWN - (Date.now() - lastFilterApplied));
+                beginFilter(selectedFilter, true, delay);
             }
         }
     }
@@ -388,137 +380,111 @@
     // =====================================
     // Filter application
     // =====================================
-    function cancelFilterAttempt() {
+    function cancelFilter() {
         if (!filterAttempt) return;
         clearTimeout(filterAttempt.timer);
+        clearInterval(filterAttempt.poll);
+        filterAttempt.observer?.disconnect();
         filterAttempt = null;
     }
 
-    function attemptIsCurrent(attempt) {
+    function currentAttempt(attempt) {
         if (filterAttempt !== attempt) return false;
-        if (attempt.route === location.href && attempt.panel === popup && popup.isConnected
-            && (!attempt.opening || attempt.opening.button === document.getElementById('mailListFilterMenu'))) {
-            return true;
-        }
-        cancelFilterAttempt();
+        if (attempt.route === location.href && attempt.panel?.isConnected && isValidRoute()) return true;
+        cancelFilter();
         return false;
     }
 
-    function isVisibleMenu(menu) {
-        return menu.isConnected && menu.getClientRects().length && !menu.closest('[aria-hidden="true"]');
-    }
-
-    function menuItems(menu) {
-        return [...menu.querySelectorAll(FILTER_ITEM)].filter(item => item.closest(MENU) === menu);
-    }
-
-    function findFilterMenu(button) {
-        const ids = [button.getAttribute('aria-controls'), button.getAttribute('aria-owns')]
-            .filter(Boolean).join(' ').split(/\s+/);
-        const menus = [...document.querySelectorAll(MENU)].filter(isVisibleMenu);
-        const owned = menus.filter(menu => menu.id && ids.includes(menu.id));
-        if (owned.length) return owned.length === 1 ? owned[0] : undefined;
-        const labelled = menus.filter(menu => menu.getAttribute('aria-labelledby')?.split(/\s+/).includes(button.id));
-        return labelled.length === 1 ? labelled[0] : undefined;
-    }
-
-    function routeFilterButtonReady(button) {
-        if (outgoingOpening) {
-            // A replaced trigger can still share the ID of a portal that
-            // has not mounted yet. Wait for the old portal to come and go.
-            outgoingOpening.menu ||= findFilterMenu(outgoingOpening.button);
-            if (!outgoingOpening.menu || isVisibleMenu(outgoingOpening.menu)) return false;
-            outgoingOpening = null;
-        }
-        return Boolean(button);
-    }
-
-    function trackFilterMenu(attempt) {
-        const opening = attempt.opening;
-        if (opening && !opening.closing) {
-            const menu = findFilterMenu(opening.button);
-            if (opening.menu && opening.menu !== menu) {
-                cancelFilterAttempt();
-                return false;
-            }
-            opening.menu = menu;
-        }
-        return true;
-    }
-
-    function openFilterMenu(opening) {
-        opening.closing = false;
-        opening.deadline = Date.now() + POLL_TIMEOUT;
-        opening.button.click();
-    }
-
-    function applyFilter(filter, waitForButton = false) {
-        // Keep an already pending menu opening for the new choice, but never
-        // keep the previous selection's timer or its callback.
+    function beginFilter(filter, observe = false, delay = 0) {
         const previous = filterAttempt;
-        const opening = previous && attemptIsCurrent(previous) && trackFilterMenu(previous)
-            ? previous.opening : null;
-        cancelFilterAttempt();
-        if (!isValidRoute() || !popup.isConnected) return;
-        const attempt = filterAttempt = { filter, route: location.href, panel: popup, opening, waitForButton, retries: 0 };
-        advanceFilter(attempt);
-    }
-
-    function advanceFilter(attempt) {
-        if (!attemptIsCurrent(attempt)) return;
         const button = document.getElementById('mailListFilterMenu');
-        const ready = routeFilterButtonReady(button);
-        if ((attempt.waitForButton || outgoingOpening) && !ready) {
-            attempt.waitForButton = true;
-            attempt.timer = setTimeout(cancelFilterAttempt, OBSERVE_TIMEOUT);
-            return;
-        }
-        attempt.waitForButton = false;
-        if (!button) {
-            retryFilter(attempt, 1500);
-            return;
-        }
-        if (!attempt.opening) {
-            const menu = findFilterMenu(button);
-            const closing = !menu && button.getAttribute('aria-expanded') === 'true';
-            const opening = attempt.opening = { button, menu, closing, deadline: Date.now() + POLL_TIMEOUT };
-            if (closing) button.click();
-            else if (!menu) openFilterMenu(opening);
-        }
-        if (!attemptIsCurrent(attempt)) return;
-        setStatus('loading');
-        attempt.timer = setTimeout(() => pollFilter(attempt), POLL_INTERVAL);
+        const reuseOpening = previous && currentAttempt(previous) && button && previous.button === button;
+        cancelFilter();
+        const attempt = filterAttempt = { route: location.href, panel: popup };
+        const start = () => {
+            if (!currentAttempt(attempt)) return;
+            if (observe) lastFilterApplied = Date.now();
+            if (!observe || document.querySelector('#mailListFilterMenu, [aria-label*="Filter"]')) {
+                applyFilter(filter, 0, attempt, reuseOpening);
+                return;
+            }
+            const observer = attempt.observer = new MutationObserver(() => {
+                if (!currentAttempt(attempt) || !document.getElementById('mailListFilterMenu')) return;
+                observer.disconnect();
+                clearTimeout(attempt.timer);
+                applyFilter(filter, 0, attempt);
+            });
+            observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['id'] });
+            attempt.timer = setTimeout(() => { if (currentAttempt(attempt)) cancelFilter(); }, OBSERVE_TIMEOUT);
+        };
+        if (delay) attempt.timer = setTimeout(start, delay);
+        else start();
     }
 
-    function pollFilter(attempt) {
-        if (!attemptIsCurrent(attempt) || !trackFilterMenu(attempt)) return;
-        if (attempt.opening.closing && attempt.opening.button.getAttribute('aria-expanded') === 'false') {
-            openFilterMenu(attempt.opening);
-            if (!attemptIsCurrent(attempt) || !trackFilterMenu(attempt)) return;
-        }
-        const { menu, deadline } = attempt.opening;
-        const target = menu && menuItems(menu).find(item => item.title === attempt.filter);
-        if (target) {
-            cancelFilterAttempt();
-            setStatus('ok', attempt.filter);
-            if (target.getAttribute('aria-checked') !== 'true') target.click();
-            else target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-        } else if (Date.now() >= deadline) {
-            attempt.opening = null;
-            if (menu) menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-            if (attemptIsCurrent(attempt)) retryFilter(attempt, 1000);
-        } else {
-            attempt.timer = setTimeout(() => pollFilter(attempt), POLL_INTERVAL);
+    function tryApplyFilter() {
+        beginFilter(selectedFilter, true);
+    }
+
+    function closeOpenMenu() {
+        if (document.querySelector('[role="menu"]')) {
+            document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
         }
     }
 
-    function retryFilter(attempt, delay) {
-        if (attempt.retries++ < MAX_RETRIES) {
-            attempt.timer = setTimeout(() => advanceFilter(attempt), delay);
-        } else {
-            cancelFilterAttempt();
-            setStatus('err');
+    function applyFilter(filter, retryCount, attempt, reuseOpening = false) {
+        if (!currentAttempt(attempt)) return;
+
+        const filterButton = document.getElementById("mailListFilterMenu");
+        if (!filterButton) {
+            if (retryCount < MAX_RETRIES) {
+                attempt.timer = setTimeout(() => applyFilter(filter, retryCount + 1, attempt), 1500);
+            } else {
+                cancelFilter();
+                setStatus('err', filter);
+            }
+            return;
         }
+
+        const existingItems = document.querySelectorAll('[role="menuitemradio"][name="viewFilter"]');
+        if (existingItems.length > 0) {
+            const target = [...existingItems].find(i => i.title === filter);
+            if (target && target.getAttribute("aria-checked") === "true") {
+                cancelFilter();
+                setStatus('ok', filter);
+                return;
+            }
+        }
+
+        attempt.button = filterButton;
+        if (!reuseOpening) filterButton.click();
+        if (!currentAttempt(attempt)) return;
+        setStatus('loading', filter);
+
+        let elapsed = 0;
+        const poll = attempt.poll = setInterval(() => {
+            if (!currentAttempt(attempt)) return;
+            elapsed += POLL_INTERVAL;
+            const items = document.querySelectorAll('[role="menuitemradio"][name="viewFilter"]');
+            const target = [...items].find(i => i.title === filter);
+            if (target) {
+                cancelFilter();
+                if (target.getAttribute("aria-checked") !== "true") target.click();
+                else closeOpenMenu();
+                setStatus('ok', filter);
+                return;
+            }
+            if (elapsed >= POLL_TIMEOUT) {
+                clearInterval(poll);
+                closeOpenMenu();
+                if (retryCount < MAX_RETRIES) {
+                    attempt.button = null;
+                    if (currentAttempt(attempt)) attempt.timer = setTimeout(() => applyFilter(filter, retryCount + 1, attempt), 1000);
+                } else if (currentAttempt(attempt)) {
+                    cancelFilter();
+                    setStatus('err', filter);
+                }
+            }
+        }, POLL_INTERVAL);
     }
 
     // =====================================
@@ -582,7 +548,7 @@
     // Account switcher
     // =====================================
     function switchToNextAccount() {
-        cancelFilterAttempt();
+        cancelFilter();
         const accountButton =
             document.querySelector(SELECTORS.ACCOUNT_BUTTON) ||
             document.querySelector('[aria-label*="Account manager"]');
@@ -613,7 +579,6 @@
     }
 
     function handleAccountMenu(container) {
-        cancelFilterAttempt();
         // Priority 1: a real switchTo link (second account already signed in)
         // From the live.com HTML: <a class="primaryAction switchTo" href="...outlook.office.com...login_hint=jared.cruz@upr.edu">
         const switchLink = container.querySelector('a.switchTo');
@@ -701,23 +666,13 @@
             if (isPopupOpen && popup && !popup.contains(e.target)) closePopup();
         }, true);
 
+        currentRoute = location.href;
+        currentFolder = selectedFolderName();
         const urlObs = new MutationObserver(() => {
             handleRouteChange();
-            if (!popup.isConnected) isPopupOpen = false;
-            const ready = routeFilterButtonReady(document.getElementById('mailListFilterMenu'));
-            const attempt = filterAttempt;
-            if (!attempt || !attemptIsCurrent(attempt)) return;
-            if (attempt.waitForButton && ready) {
-                clearTimeout(attempt.timer);
-                advanceFilter(attempt);
-            } else {
-                trackFilterMenu(attempt);
-            }
+            if (filterAttempt) currentAttempt(filterAttempt);
         });
-        urlObs.observe(document.body, {
-            subtree: true, childList: true, attributes: true,
-            attributeFilter: ['id', 'role', 'aria-controls', 'aria-owns', 'aria-labelledby', 'aria-expanded', 'aria-hidden', 'hidden']
-        });
+        urlObs.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-selected', 'data-folder-name'] });
 
         const _push = history.pushState.bind(history);
         const _replace = history.replaceState.bind(history);
@@ -725,11 +680,11 @@
         history.replaceState = (...a) => { _replace(...a); handleRouteChange(); };
         window.addEventListener("popstate", handleRouteChange);
         window.addEventListener("hashchange", handleRouteChange);
-        window.addEventListener("pagehide", cancelFilterAttempt);
+        window.addEventListener("pagehide", cancelFilter);
 
         removeAdElement();
-        log("Initialized");
-        if (isValidRoute()) applyFilter(selectedFilter, true);
+        log("Initialized (v0.0.6)");
+        if (isValidRoute()) tryApplyFilter();
     }
 
     initialize();
