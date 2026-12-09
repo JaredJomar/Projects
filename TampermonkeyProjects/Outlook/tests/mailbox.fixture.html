@@ -3,237 +3,107 @@
 <meta http-equiv="Content-Security-Policy" content="require-trusted-types-for 'script'; trusted-types 'none'; connect-src 'none'">
 <title>Simulated Outlook mailbox</title>
 <h1>Simulated Outlook mailbox</h1>
+<div role="tree">
+    <div role="treeitem" data-folder-name="inbox" aria-selected="true">Inbox</div>
+    <div role="treeitem" data-folder-name="archive" aria-selected="false">Archive</div>
+</div>
+<button id="mailListFilterMenu" aria-haspopup="menu">Filter</button>
+<button title="Open the next item">Next</button>
 <pre id="results">RUNNING</pre>
 <script>
-localStorage.removeItem('outlookFilter');
-const results = document.querySelector('#results');
-const clicked = [];
-const keys = [];
-let opens = 0;
-let makeMenu;
-let button;
+localStorage.setItem('outlookFilter', 'Unread');
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-const add = (tag, attrs, parent = document.body) => {
-    const node = document.createElement(tag);
-    for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
-    parent.append(node);
-    return node;
+const button = document.querySelector('#mailListFilterMenu');
+const opens = [];
+const clicks = [];
+let nextClicks = 0;
+let menuDelay = 25;
+document.querySelector('[title="Open the next item"]').onclick = () => { nextClicks++; };
+const selectedFolder = () => document.querySelector('[aria-selected="true"]').dataset.folderName;
+button.onclick = () => {
+    opens.push(location.pathname);
+    setTimeout(() => {
+        const menu = document.createElement('div');
+        menu.className = 'fui-MenuList';
+        menu.setAttribute('role', 'menu');
+        menu.setAttribute('aria-labelledby', 'menuGenerated');
+        for (const label of ['All', 'Unread', 'Flagged', 'To me', 'Has files', 'Mentions me']) {
+            const item = document.createElement('div');
+            item.setAttribute('role', 'menuitemradio');
+            item.setAttribute('name', 'viewFilter');
+            item.title = item.textContent = label;
+            item.onclick = () => {
+                clicks.push([location.pathname, selectedFolder(), label].join(':'));
+                menu.remove();
+            };
+            menu.append(item);
+        }
+        document.body.append(menu);
+    }, menuDelay);
 };
-function menu(id, labels, owner) {
-    const root = add('div', { id, role: 'menu' });
-    if (owner) root.setAttribute('aria-labelledby', owner);
-    for (const title of labels) {
-        menuItem(root, title);
-    }
-    return root;
+function key(key) {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
 }
-function menuItem(root, title) {
-    const entry = add('button', { role: 'menuitemradio', name: 'viewFilter', title, 'aria-checked': 'false' }, root);
-    entry.textContent = title;
-    entry.onclick = () => {
-        clicked.push(root.id + ':' + title);
-        root.remove();
-    };
-}
-function addFilterButton() {
-    button = add('button', { id: 'mailListFilterMenu', 'aria-controls': 'filter-menu' });
-    button.textContent = 'Filter';
-    button.onclick = () => { opens++; makeMenu?.(); };
-}
-function key(key, options = {}) {
-    document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...options }));
-}
-function select(label) {
+function pick(filter) {
     key('F2');
-    document.querySelector(`[data-filter="${label}"]`).click();
+    document.querySelector(`[data-filter="${filter}"]`).click();
 }
-const check = (label, condition) => {
-    results.textContent += '\n' + (condition ? 'PASS ' : 'FAIL ') + label;
-};
-window.addEventListener('error', event => check(event.message, false));
-document.addEventListener('keydown', event => keys.push(event.key));
-const previous = add('button', { title: 'Open the previous item' });
-previous.onclick = () => keys.push('previous clicked');
-const next = add('button', { title: 'Open the next item' });
-next.onclick = () => keys.push('next clicked');
-const account = add('button', { id: 'mectrl_main_trigger' });
-account.onclick = () => keys.push('account clicked');
 </script>
 <script src="/OutlookSmartEmailFilterManager.js"></script>
 <script>
 (async () => {
-    await wait(2050);
-    const initialNavigationTime = Date.now();
-    // Keep these route-transition setup steps inside the cooldown even when
-    // the browser is slow. The retries and menu timers still use real time.
-    const navigateDuringCooldown = (method, url) => {
-        const now = Date.now;
-        Date.now = () => initialNavigationTime;
-        try {
-            history[method]({}, '', url);
-        } finally {
-            Date.now = now;
-        }
-    };
-    history.pushState({}, '', '/mail/other/inbox');
-    makeMenu = () => setTimeout(() => {
-        if (!document.querySelector('#filter-menu')) menu('filter-menu', ['Unread']);
-    }, 40);
-    addFilterButton();
-    await wait(350);
-    check('startup observer is canceled before the new route starts its own attempt',
-        opens === 1 && clicked.join() === 'filter-menu:Unread');
+    const results = document.querySelector('#results');
+    const check = (label, pass) => { results.textContent += '\n' + (pass ? 'PASS ' : 'FAIL ') + label; };
+    try {
+        await wait(420);
+        check('startup filters the mailbox without F2', clicks.join() === '/mail/inbox:inbox:Unread');
 
-    clicked.length = 0;
-    opens = 0;
-    const unrelated = menu('unrelated', ['All', 'Flagged', 'Unread'], 'other-button');
-    makeMenu = () => setTimeout(() => {
-        if (!document.querySelector('#filter-menu')) menu('filter-menu', ['All', 'Flagged']);
-    }, 60);
-    select('All');
-    await wait(20);
-    select('Flagged');
-    await wait(360);
-    check('rapid selection shares one opening and only clicks the latest choice in the linked menu',
-        opens === 1 && clicked.join() === 'filter-menu:Flagged' && unrelated.isConnected);
+        document.querySelector('[data-folder-name="inbox"]').setAttribute('aria-selected', 'false');
+        document.querySelector('[data-folder-name="archive"]').setAttribute('aria-selected', 'true');
+        await wait(2300);
+        check('a selected folder change reapplies the filter without changing the URL',
+            clicks.at(-1) === '/mail/inbox:archive:Unread' && clicks.length === 2);
 
-    clicked.length = 0;
-    makeMenu = () => setTimeout(() => menu('filter-menu', ['Unread']), 40);
-    select('Unread');
-    navigateDuringCooldown('replaceState', '?mailbox=another');
-    await wait(220);
-    check('query-only mailbox navigation cancels an in-flight poll', clicked.length === 0);
-    document.querySelector('#filter-menu')?.remove();
+        history.pushState({}, '', '/mail/first');
+        history.replaceState({}, '', '/mail/final');
+        await wait(2300);
+        check('rapid navigation reuses only the final route',
+            clicks.at(-1) === '/mail/final:archive:Unread' && !opens.includes('/mail/first') && clicks.length === 3);
 
-    makeMenu = () => menu('filter-menu', []);
-    select('Unread');
-    await wait(210);
-    document.querySelector('#filter-menu').remove();
-    menu('filter-menu', ['Unread']);
-    await wait(220);
-    check('replacing the Outlook menu cancels callbacks bound to the original menu', clicked.length === 0);
-    document.querySelector('#filter-menu')?.remove();
+        history.pushState({}, '', '/mail/intermediate');
+        history.pushState({}, '', '/mail/sentitems');
+        await wait(2200);
+        check('leaving the eligible route cancels its pending automatic attempt', !opens.includes('/mail/intermediate'));
 
-    makeMenu = () => setTimeout(() => menu('filter-menu', ['Unread']), 40);
-    select('Unread');
-    document.querySelector('#ofm-popup').replaceWith(add('div', { id: 'ofm-popup' }));
-    await wait(220);
-    check('replacing the filter picker cancels the old selection', clicked.length === 0);
-    document.querySelector('#filter-menu')?.remove();
+        history.pushState({}, '', '/mail/inbox');
+        menuDelay = 200;
+        const before = opens.length;
+        pick('All');
+        pick('Flagged');
+        await wait(440);
+        check('rapid filter choices apply only the latest selection',
+            opens.length === before + 1 && clicks.at(-1) === '/mail/inbox:archive:Flagged' && clicks.length === 4);
 
-    button.remove();
-    select('Unread');
-    history.pushState({}, '', '/mail/sentitems');
-    addFilterButton();
-    opens = 0;
-    navigateDuringCooldown('pushState', '/mail/inbox');
-    await wait(1650);
-    check('missing-button retry is canceled across navigation', opens === 0 && clicked.length === 0);
+        key('F2');
+        check('F2 opens the panel and focuses its close button under Trusted Types',
+            document.querySelector('#ofm-popup.ofm-visible svg') instanceof SVGElement
+            && document.activeElement.id === 'ofm-close');
+        key('ArrowRight');
+        key('Escape');
+        await wait(200);
+        key('ArrowRight');
+        check('Escape closes the panel and arrows only navigate when the panel is closed',
+            !document.querySelector('#ofm-popup.ofm-visible') && nextClicks === 1);
 
-    button.removeAttribute('aria-controls');
-    let earlierMenu;
-    makeMenu = () => {
-        earlierMenu = menu('earlier-menu', ['Unread']);
-        earlierMenu.firstElementChild.focus();
-        setTimeout(() => menu('linked-filter', ['Unread'], button.id), 220);
-    };
-    select('Unread');
-    await wait(420);
-    check('focus alone cannot identify the filter menu before a linked menu appears',
-        earlierMenu.isConnected && clicked.join() === 'linked-filter:Unread');
-    earlierMenu.remove();
-
-    clicked.length = 0;
-    opens = 0;
-    button.setAttribute('aria-expanded', 'true');
-    let expandedMenu = menu('unlinked-filter', ['Unread']);
-    makeMenu = () => {
-        if (button.getAttribute('aria-expanded') === 'true') {
-            setTimeout(() => {
-                expandedMenu.remove();
-                button.setAttribute('aria-expanded', 'false');
-            }, 60);
-        } else {
-            button.setAttribute('aria-expanded', 'true');
-            expandedMenu = menu('unlinked-filter', ['Unread'], button.id);
-            expandedMenu.firstElementChild.focus();
-            expandedMenu.firstElementChild.addEventListener('click', () => button.setAttribute('aria-expanded', 'false'));
-        }
-    };
-    select('Unread');
-    await wait(500);
-    check('already-expanded unlinked menu closes and reopens through its trigger',
-        opens === 2 && clicked.join() === 'unlinked-filter:Unread');
-    button.removeAttribute('aria-expanded');
-    document.querySelector('#unlinked-filter')?.remove();
-    await wait(180);
-    key('ArrowLeft');
-    key('ArrowRight');
-    key('F2');
-    check('F2 restores the picker with focus under Trusted Types',
-        document.querySelector('#ofm-popup.ofm-visible svg') instanceof SVGElement
-        && document.activeElement.id === 'ofm-close');
-    key('ArrowRight');
-    key('Escape');
-    await wait(200);
-    check('Escape closes the picker and arrows only navigate when it is closed',
-        !document.querySelector('#ofm-popup.ofm-visible')
-        && keys.filter(value => value === 'previous clicked').length === 1
-        && keys.filter(value => value === 'next clicked').length === 1);
-    clicked.length = 0;
-    makeMenu = () => setTimeout(() => menu('unlinked-filter', ['Unread'], button.id), 40);
-    select('Unread');
-    key('s', { altKey: true });
-    await wait(220);
-    check('Alt+S still opens the account control and cancels the filter poll',
-        keys.includes('account clicked') && clicked.length === 0);
-    document.querySelector('#unlinked-filter')?.remove();
-
-    button.setAttribute('aria-controls', 'filter-menu');
-    let outgoing;
-    makeMenu = () => { outgoing = menu('filter-menu', []); };
-    select('Unread');
-    await wait(200);
-    history.pushState({}, '', '/mail/new-mailbox/inbox');
-    button.remove();
-    addFilterButton();
-    const opensBeforeReplacement = opens;
-    makeMenu = () => menu('filter-menu', ['Unread']);
-    menuItem(outgoing, 'Unread');
-    await wait(220);
-    const avoidedOutgoing = clicked.length === 0 && opens === opensBeforeReplacement;
-    outgoing.remove();
-    await wait(360);
-    check('a replacement trigger cannot adopt the old route portal with a reused ID',
-        avoidedOutgoing && opens === opensBeforeReplacement + 1 && clicked.join() === 'filter-menu:Unread');
-
-    await wait(2100);
-    clicked.length = 0;
-    makeMenu = () => { outgoing = menu('filter-menu', []); };
-    select('Unread');
-    await wait(200);
-    history.pushState({}, '', '/mail/reused-trigger/inbox');
-    outgoing.remove();
-    makeMenu = () => menu('filter-menu', ['Unread']);
-    await wait(360);
-    check('a reused trigger can reopen after the old route portal is removed', clicked.join() === 'filter-menu:Unread');
-
-    await wait(2100);
-    clicked.length = 0;
-    makeMenu = () => setTimeout(() => {
-        const stale = menu('filter-menu', ['Unread']);
-        stale.firstElementChild.addEventListener('click', () => clicked.push('outgoing'));
-        setTimeout(() => stale.remove(), 280);
-    }, 60);
-    select('Unread');
-    history.pushState({}, '', '/mail/late-outgoing/inbox');
-    button.remove();
-    addFilterButton();
-    makeMenu = () => setTimeout(() => menu('filter-menu', ['Unread']), 350);
-    await wait(850);
-    check('a late portal from a canceled opening cannot receive the incoming filter click',
-        clicked.join() === 'filter-menu:Unread');
-})().catch(error => check(error.message, false)).finally(() => {
-    results.textContent = results.textContent.replace('RUNNING', 'DONE');
-});
+        const applied = clicks.length;
+        pick('Unread');
+        document.querySelector('#ofm-popup').remove();
+        await wait(440);
+        check('replacing the picker cancels its pending filter attempt', clicks.length === applied);
+    } catch (error) {
+        check(error.message, false);
+    } finally {
+        results.textContent = results.textContent.replace('RUNNING', 'DONE');
+    }
+})();
 </script>

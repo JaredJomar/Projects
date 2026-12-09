@@ -16,7 +16,7 @@ Enhance your Outlook Web App experience with quick email filter management and a
 - Quick filter selection popup
 - Instant filter application
 - Persistent filter preferences
-- Automatic application when the inbox loads or the route changes
+- Automatic application when the inbox loads or the selected folder changes
 - Retry handling while Outlook loads its filter controls
 - Light and dark theme support
 - Modern popup with status feedback
@@ -59,6 +59,11 @@ Enhance your Outlook Web App experience with quick email filter management and a
 
 ## Version History
 
+### v0.0.6
+- Reapply the saved filter when the selected folder changes, even if the URL stays the same.
+- Apply the saved filter in the final folder after rapid navigation without pressing F2.
+- Cancel pending filter attempts when changing folders, leaving the mailbox, or selecting a different filter.
+
 ### v0.0.5
 - Keep only the latest filter attempt and cancel pending work when changing mailboxes or replacing the filter popup.
 - Apply filters only when Outlook explicitly links the filter menu to its button. If Outlook exposes no link, the script leaves the menu untouched.
@@ -89,7 +94,7 @@ Enhance your Outlook Web App experience with quick email filter management and a
 
 - **Author**: JJJ
 - **License**: [MIT](https://choosealicense.com/licenses/mit/)
-- **Version**: 0.0.5
+- **Version**: 0.0.6
 
 ### Local regression test
 
