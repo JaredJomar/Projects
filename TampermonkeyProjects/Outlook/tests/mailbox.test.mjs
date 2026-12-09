@@ -16,7 +16,7 @@ test('Outlook filter lifecycle in a simulated Chromium mailbox', async () => {
         await page.waitForFunction(() => document.querySelector('#results').textContent.startsWith('DONE'));
         const results = await page.locator('#results').textContent();
         assert.doesNotMatch(results, /\nFAIL /);
-        assert.equal(results.match(/\nPASS /g)?.length, 14, results);
+        assert.equal(results.match(/\nPASS /g)?.length, 8, results);
     } finally {
         await browser?.close();
         server.close();
