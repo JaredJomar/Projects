@@ -22,6 +22,26 @@ function resetChromeMock() {
   chromeMock.tabs.query.mockResolvedValue([{ windowId: 1 }]);
 }
 
+function loadBackground() {
+  globalThis.importScripts = vi.fn();
+
+  for (const modulePath of [
+    "../src/constants.js",
+    "../src/browserApi.js",
+    "../src/urlValidator.js",
+    "../src/navigationStrategy.js",
+    "../src/background.js"
+  ]) {
+    delete require.cache[require.resolve(modulePath)];
+  }
+
+  require("../src/constants.js");
+  require("../src/browserApi.js");
+  require("../src/urlValidator.js");
+  require("../src/navigationStrategy.js");
+  require("../src/background.js");
+}
+
 describe("navigationStrategy", () => {
   beforeEach(() => {
     resetChromeMock();
@@ -198,23 +218,7 @@ describe("navigationStrategy", () => {
   });
 
   test("background extension-action listener resets the side panel to the list", async () => {
-    globalThis.importScripts = vi.fn();
-
-    for (const modulePath of [
-      "../src/constants.js",
-      "../src/browserApi.js",
-      "../src/urlValidator.js",
-      "../src/navigationStrategy.js",
-      "../src/background.js"
-    ]) {
-      delete require.cache[require.resolve(modulePath)];
-    }
-
-    require("../src/constants.js");
-    require("../src/browserApi.js");
-    require("../src/urlValidator.js");
-    require("../src/navigationStrategy.js");
-    require("../src/background.js");
+    loadBackground();
     await Promise.resolve();
 
     expect(chromeMock.sidePanel.setPanelBehavior).toHaveBeenCalledWith({ openPanelOnActionClick: true });
@@ -240,5 +244,33 @@ describe("navigationStrategy", () => {
       expect.any(Function)
     );
     expect(chromeMock.sidePanel.open).toHaveBeenCalledWith({ windowId: 1 }, expect.any(Function));
+  });
+
+  test("Edge's action reopens the rail on the clicked tab's window with its user gesture", async () => {
+    const userAgent = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 Edg/159.0");
+    try {
+      loadBackground();
+      expect(chromeMock.sidePanel.setPanelBehavior).toHaveBeenLastCalledWith({ openPanelOnActionClick: false });
+
+      let finishReset;
+      chromeMock.sidePanel.setOptions.mockImplementationOnce((_options, callback) => {
+        finishReset = callback;
+      });
+      const onClicked = chromeMock.action.onClicked.addListener.mock.calls.at(-1)[0];
+      const reopen = onClicked({ windowId: 42 });
+
+      expect(chromeMock.sidePanel.setOptions).toHaveBeenLastCalledWith(
+        { path: PANEL_PATH, enabled: true },
+        expect.any(Function)
+      );
+      expect(chromeMock.sidePanel.open).toHaveBeenLastCalledWith({ windowId: 42 }, expect.any(Function));
+      expect(chromeMock.sidePanel.setOptions.mock.invocationCallOrder.at(-1))
+        .toBeLessThan(chromeMock.sidePanel.open.mock.invocationCallOrder.at(-1));
+      expect(chromeMock.tabs.query).not.toHaveBeenCalled();
+      finishReset();
+      await reopen;
+    } finally {
+      userAgent.mockRestore();
+    }
   });
 });

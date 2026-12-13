@@ -64,15 +64,15 @@ async function setSidePanelPath(path) {
   await callChromeMethod(sidePanel.setOptions, sidePanel, [{ path, enabled: true }]);
 }
 
-async function openSidePanel() {
+async function openSidePanel(windowId) {
   const sidePanel = getSidePanelApi();
 
   if (!sidePanel?.open) {
     throw new Error("Side panel open API is unavailable.");
   }
 
-  const windowId = await getActiveWindowId();
-  const options = typeof windowId === "number" ? { windowId } : {};
+  const targetWindowId = windowId ?? await getActiveWindowId();
+  const options = typeof targetWindowId === "number" ? { windowId: targetWindowId } : {};
 
   await callChromeMethod(sidePanel.open, sidePanel, [options]);
 }
@@ -174,9 +174,15 @@ async function openInTab(rawUrl) {
   };
 }
 
-async function resetPanelToList() {
-  await setSidePanelPath(PANEL_PATH);
-  await openSidePanel();
+async function resetPanelToList(windowId) {
+  const setListPath = setSidePanelPath(PANEL_PATH);
+  if (typeof windowId === "number") {
+    // Opening from the extension action must use the gesture before awaiting Chrome APIs.
+    await Promise.all([setListPath, openSidePanel(windowId)]);
+  } else {
+    await setListPath;
+    await openSidePanel();
+  }
 
   return {
     status: NAVIGATION_STATUS.fallback,
