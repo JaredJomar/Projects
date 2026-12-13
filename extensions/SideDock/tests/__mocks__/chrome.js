@@ -15,7 +15,8 @@ const chrome = {
     lastError: undefined,
     onInstalled: { addListener: vi.fn() },
     onStartup: { addListener: vi.fn() },
-    onMessage: { addListener: vi.fn() }
+    onMessage: { addListener: vi.fn() },
+    sendMessage: vi.fn()
   },
   action: {
     onClicked: { addListener: vi.fn() }

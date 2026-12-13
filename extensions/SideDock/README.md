@@ -4,7 +4,7 @@ SideDock is a vanilla Chrome Manifest V3 extension that adds a side-panel rail f
 
 ## Features
 
-- `Ctrl+Space` opens the saved-site rail in Edge and toggles the native side panel in Chrome.
+- `Ctrl+Space` toggles the native side panel. In Edge, reopening shows the last site you opened.
 - Saved-site rail backed by `chrome.storage.local`.
 - Add the current tab, remove saved sites, and reorder sites with drag and drop.
 - Per-site view mode plus a global default for mobile or desktop fallback previews.
