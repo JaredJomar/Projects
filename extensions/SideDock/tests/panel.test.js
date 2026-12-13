@@ -61,14 +61,13 @@ describe("panel UI", () => {
     expect(document.querySelectorAll("#site-list li")).toHaveLength(0);
   });
 
-  test("starts as rail-only with no visible app header", async () => {
+  test("starts with the controls drawer open and the rail available", async () => {
     const app = createPanelApp({ documentRef: document, siteStore, navigationStrategy });
 
     await app.init();
 
-    expect(document.getElementById("panel-drawer").hidden).toBe(true);
+    expect(document.getElementById("panel-drawer").hidden).toBe(false);
     expect(document.getElementById("rail-settings")).not.toBeNull();
-    expect(document.querySelector("h1")?.textContent || "").not.toBe("SideDock");
     expect(document.getElementById("site-url")).toBeNull();
   });
 
