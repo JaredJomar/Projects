@@ -3,14 +3,15 @@
     importScripts("./constants.js", "./browserApi.js", "./urlValidator.js", "./navigationStrategy.js");
   }
 
-  const { configureDefaultPanel, navigateSidePanel, openInTab, resetPanelToList } = root.SideBarNavigationStrategy;
+  const { configureDefaultPanel, navigateSidePanel, openInTab, resetPanelToList, shouldUseDirectPanel } = root.SideBarNavigationStrategy;
   const { getCommandsApi, getRuntimeApi, getSidePanelApi } = root.SideBarBrowserApi;
   const RETURN_TO_RAIL_COMMAND = "return-to-rail";
+  const useNativePanelToggle = !shouldUseDirectPanel();
 
   function configurePanel() {
     const sidePanel = getSidePanelApi();
 
-    sidePanel?.setPanelBehavior?.({ openPanelOnActionClick: true })?.catch?.(() => undefined);
+    sidePanel?.setPanelBehavior?.({ openPanelOnActionClick: useNativePanelToggle })?.catch?.(() => undefined);
     return configureDefaultPanel().catch(() => undefined);
   }
 
@@ -43,8 +44,8 @@
     const action = root.chrome?.action;
 
     runtime?.onMessage?.addListener?.(handleMessage);
-    action?.onClicked?.addListener?.(() => {
-      return resetPanelToList().catch(() => undefined);
+    action?.onClicked?.addListener?.((tab) => {
+      return resetPanelToList(useNativePanelToggle ? undefined : tab?.windowId).catch(() => undefined);
     });
     commands?.onCommand?.addListener?.((command) => {
       if (command === RETURN_TO_RAIL_COMMAND) {
