@@ -2,7 +2,7 @@
   const constants = root.SideBarConstants ?? require("./constants.js");
   const defaultSiteStore = root.SideBarSiteStore ?? require("./siteStore.js");
 
-  const { DEFAULT_PANEL_UI, PANEL_UI_WIDTH, VIEW_MODES } = constants;
+  const { DEFAULT_PANEL_UI, PANEL_UI_WIDTH } = constants;
 
   function createPanelDrawer(options = {}) {
     const documentRef = options.documentRef ?? globalThis.document;
@@ -10,8 +10,6 @@
     const siteStore = options.siteStore ?? defaultSiteStore;
     const panelRoot = options.panelRoot ?? documentRef.getElementById("list-panel");
     const drawer = options.drawer ?? documentRef.getElementById("panel-drawer");
-    const websiteView = options.websiteView ?? documentRef.getElementById("website-view");
-    const websiteFrame = options.websiteFrame ?? documentRef.getElementById("website-frame");
     const pinSidebarButton = options.pinSidebarButton ?? documentRef.getElementById("pin-sidebar");
     let panelUi = DEFAULT_PANEL_UI;
 
@@ -48,32 +46,7 @@
       return nextPanelUi;
     }
 
-    function showControlsMode() {
-      if (drawer) {
-        drawer.dataset.mode = "controls";
-      }
-      if (websiteView) {
-        websiteView.hidden = true;
-      }
-    }
-
-    function showWebsiteMode(site, settings) {
-      const viewMode = siteStore.resolveSiteViewMode(site, settings);
-
-      if (drawer) {
-        drawer.dataset.mode = "website";
-      }
-      if (websiteView) {
-        websiteView.hidden = false;
-      }
-      if (websiteFrame) {
-        websiteFrame.src = site.url;
-        websiteFrame.dataset.viewMode = viewMode;
-      }
-    }
-
     async function openDrawer() {
-      showControlsMode();
       return updatePanelUi({ open: true });
     }
 
@@ -147,8 +120,6 @@
       handleResizeStart,
       handleResizeTo,
       openDrawer,
-      showControlsMode,
-      showWebsiteMode,
       updatePanelUi
     });
   }
