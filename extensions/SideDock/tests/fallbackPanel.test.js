@@ -30,7 +30,7 @@ describe("fallback panel", () => {
     setFallbackMarkup();
     navigationStrategy = {
       openInTab: vi.fn(async (url) => ({ ok: true, status: "open-in-tab", url })),
-      resetPanelToList: vi.fn(async () => ({ ok: true, status: "extension-panel-fallback", path: "src/panel.html" }))
+      configureDefaultPanel: vi.fn(async () => ({ ok: true, status: "extension-panel-fallback", path: "src/panel.html" }))
     };
   });
 
@@ -124,7 +124,7 @@ describe("fallback panel", () => {
     document.getElementById("fallback-back-rail").click();
     await Promise.resolve();
 
-    expect(navigationStrategy.resetPanelToList).toHaveBeenCalledTimes(1);
+    expect(navigationStrategy.configureDefaultPanel).toHaveBeenCalledTimes(1);
   });
 
   test("keyboard shortcuts inside fallback view do not return to the rail", async () => {
@@ -138,7 +138,7 @@ describe("fallback panel", () => {
     document.dispatchEvent(new KeyboardEvent("keydown", { ctrlKey: true, bubbles: true, key: "b" }));
     await Promise.resolve();
 
-    expect(navigationStrategy.resetPanelToList).not.toHaveBeenCalled();
+    expect(navigationStrategy.configureDefaultPanel).not.toHaveBeenCalled();
   });
 
   test("unsafe fallback URLs do not reach Open in Tab or the iframe", () => {
