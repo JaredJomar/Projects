@@ -102,7 +102,7 @@
 
     async function handleOpenSite(site) {
       const viewMode = siteStore.resolveSiteViewMode(site, currentSettings);
-      const result = await navigationStrategy.navigateSidePanel(site.url, { viewMode });
+      const result = await navigationStrategy.navigateSavedSite(site, viewMode);
 
       if (result?.ok === false) {
         setStatus(result.message || "Unable to open this site from the sidebar.", "error");

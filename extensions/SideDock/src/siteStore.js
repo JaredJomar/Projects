@@ -6,6 +6,7 @@
   const STORAGE_KEY = constants.STORAGE_KEYS.siteList;
   const SETTINGS_KEY = constants.STORAGE_KEYS.settings;
   const PANEL_UI_KEY = constants.STORAGE_KEYS.panelUi;
+  const LAST_OPENED_SITE_KEY = constants.STORAGE_KEYS.lastOpenedSite;
   const EMPTY_SITE_LIST = constants.INITIAL_SITE_LIST;
   const DEFAULT_SETTINGS = constants.DEFAULT_SETTINGS;
   const DEFAULT_PANEL_UI = constants.DEFAULT_PANEL_UI;
@@ -167,6 +168,18 @@
     const result = await browserApi.callChromeMethod(storageArea.get, storageArea, [PANEL_UI_KEY]);
 
     return normalizePanelUiRecord(result?.[PANEL_UI_KEY]);
+  }
+
+  async function readLastOpenedSiteId() {
+    const storageArea = getStorageArea();
+    const records = await browserApi.callChromeMethod(storageArea.get, storageArea, [LAST_OPENED_SITE_KEY]);
+    const lastOpenedSiteId = records?.[LAST_OPENED_SITE_KEY];
+    return typeof lastOpenedSiteId === "string" ? lastOpenedSiteId : "";
+  }
+
+  async function rememberLastOpenedSite(siteId) {
+    const storageArea = getStorageArea();
+    await browserApi.callChromeMethod(storageArea.set, storageArea, [{ [LAST_OPENED_SITE_KEY]: siteId }]);
   }
 
   async function writePanelUiSettings(panelUiSettings) {
@@ -338,6 +351,8 @@
     readSettings,
     writeSettings,
     readPanelUiSettings,
+    readLastOpenedSiteId,
+    rememberLastOpenedSite,
     writePanelUiSettings,
     updatePanelUiSettings,
     updateSiteViewMode,
