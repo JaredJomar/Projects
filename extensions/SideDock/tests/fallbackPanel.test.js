@@ -1,3 +1,5 @@
+const { readFileSync } = require("node:fs");
+const path = require("node:path");
 const {
   FALLBACK_EMBEDDING_TEXT,
   FALLBACK_FAILURE_TEXT,
@@ -55,6 +57,32 @@ describe("fallback panel", () => {
     expect(document.getElementById("fallback-message").textContent).toBe(FALLBACK_EMBEDDING_TEXT);
     expect(document.getElementById("fallback-frame").src).toBe("https://example.com/");
     expect(document.getElementById("fallback-frame").dataset.viewMode).toBe("mobile");
+  });
+
+  test("hides the full-height rail so the fallback preview can occupy the panel", () => {
+    const panelHtml = readFileSync(path.join(__dirname, "../src/panel.html"), "utf8");
+    const styles = document.createElement("style");
+    styles.textContent = readFileSync(path.join(__dirname, "../src/styles.css"), "utf8");
+    document.body.innerHTML = new DOMParser().parseFromString(panelHtml, "text/html").body.innerHTML;
+    document.head.append(styles);
+
+    try {
+      const rail = document.getElementById("list-panel");
+      const preview = document.getElementById("fallback-panel");
+      const app = createFallbackPanelApp({
+        documentRef: document,
+        locationRef: { href: "chrome-extension://test/src/panel.html?fallbackUrl=https%3A%2F%2Fexample.com" },
+        navigationStrategy
+      });
+
+      expect(getComputedStyle(rail).display).toBe("flex");
+      expect(getComputedStyle(preview).display).toBe("none");
+      app.init();
+      expect(getComputedStyle(rail).display).toBe("none");
+      expect(getComputedStyle(preview).display).toBe("flex");
+    } finally {
+      styles.remove();
+    }
   });
 
   test("shows an embedding failure message when the iframe cannot load", () => {
