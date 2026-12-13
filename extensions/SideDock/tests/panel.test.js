@@ -1,6 +1,9 @@
 const chromeMock = require("./__mocks__/chrome.js");
 const siteStore = require("../src/siteStore.js");
 const { EMPTY_STATE_TEXT, createPanelApp } = require("../src/panel.js");
+const { navigateSavedSite } = require("../src/navigationStrategy.js");
+require("../src/background.js");
+const { handleMessage } = globalThis.SideBarBackground;
 
 function setPanelMarkup() {
   document.body.innerHTML = `
@@ -46,9 +49,10 @@ describe("panel UI", () => {
     chromeMock.__resetStorageState();
     chromeMock.runtime.lastError = undefined;
     setPanelMarkup();
-    navigationStrategy = {
-      navigateSidePanel: vi.fn(async () => ({ ok: true, status: "extension-panel-fallback" }))
-    };
+    chromeMock.runtime.sendMessage.mockImplementation((message, sendResponse) => {
+      handleMessage(message, {}, sendResponse);
+    });
+    navigationStrategy = { navigateSavedSite: vi.fn(navigateSavedSite) };
   });
 
   test("renders the exact empty state when storage has no sites", async () => {
@@ -135,7 +139,7 @@ describe("panel UI", () => {
     await flushPromises();
 
     expect(document.getElementById("panel-drawer").hidden).toBe(false);
-    expect(navigationStrategy.navigateSidePanel).toHaveBeenCalledWith("https://example.com", { viewMode: "mobile" });
+    expect(navigationStrategy.navigateSavedSite).toHaveBeenCalledWith(expect.objectContaining({ url: "https://example.com" }), "mobile");
     expect(document.querySelector(".site-list__rail-button").getAttribute("aria-current")).toBe("true");
     expect(await siteStore.readPanelUiSettings()).toMatchObject({ open: true });
   });
@@ -150,9 +154,7 @@ describe("panel UI", () => {
     document.querySelector(".site-list__button").click();
     await flushPromises();
 
-    expect(navigationStrategy.navigateSidePanel).toHaveBeenCalledWith("https://example.com", {
-      viewMode: "mobile"
-    });
+    expect(navigationStrategy.navigateSavedSite).toHaveBeenCalledWith(expect.objectContaining({ url: "https://example.com" }), "mobile");
     expect(document.getElementById("panel-status").textContent).toBe("Opening site from the sidebar.");
   });
 
@@ -172,9 +174,25 @@ describe("panel UI", () => {
     secondRailButton.click();
     await flushPromises();
 
-    expect(navigationStrategy.navigateSidePanel).toHaveBeenCalledTimes(2);
+    expect(navigationStrategy.navigateSavedSite).toHaveBeenCalledTimes(2);
     expect(document.querySelectorAll(".site-list__rail-button")[1].getAttribute("aria-current")).toBe("true");
     expect(document.querySelector(".site-list__url").textContent).toBe("https://two.example");
+  });
+
+  test("keeps the last opened site when navigation to another site is rejected", async () => {
+    const first = await siteStore.addSite({ url: "https://one.example", title: "One" });
+    const second = await siteStore.addSite({ url: "https://two.example", title: "Two" });
+    const app = createPanelApp({ documentRef: document, siteStore, navigationStrategy });
+    await app.init();
+    await app.handleOpenSite(first);
+
+    chromeMock.sidePanel.setOptions.mockImplementationOnce(() => {
+      throw new Error("Panel rejected the request.");
+    });
+    await app.handleOpenSite(second);
+
+    expect(document.getElementById("panel-status").textContent).toBe("Panel rejected the request.");
+    expect(await siteStore.readLastOpenedSiteId()).toBe(first.id);
   });
 
   test("reorders rail sites and persists the new order", async () => {
@@ -274,7 +292,7 @@ describe("panel UI", () => {
     await flushPromises();
 
     expect(document.getElementById("panel-drawer").hidden).toBe(false);
-    expect(navigationStrategy.navigateSidePanel).not.toHaveBeenCalled();
+    expect(navigationStrategy.navigateSavedSite).not.toHaveBeenCalled();
   });
 
   test("global and per-site display preferences affect navigation", async () => {
@@ -291,9 +309,7 @@ describe("panel UI", () => {
     document.querySelector(".site-list__button").click();
     await flushPromises();
 
-    expect(navigationStrategy.navigateSidePanel).toHaveBeenLastCalledWith("https://example.com", {
-      viewMode: "desktop"
-    });
+    expect(navigationStrategy.navigateSavedSite).toHaveBeenLastCalledWith(expect.objectContaining({ url: "https://example.com" }), "desktop");
 
     document.querySelector(".site-list__select").value = "mobile";
     document.querySelector(".site-list__select").dispatchEvent(new Event("change", { bubbles: true }));
@@ -301,8 +317,6 @@ describe("panel UI", () => {
     document.querySelector(".site-list__button").click();
     await flushPromises();
 
-    expect(navigationStrategy.navigateSidePanel).toHaveBeenLastCalledWith("https://example.com", {
-      viewMode: "mobile"
-    });
+    expect(navigationStrategy.navigateSavedSite).toHaveBeenLastCalledWith(expect.objectContaining({ url: "https://example.com" }), "mobile");
   });
 });
