@@ -64,15 +64,15 @@ async function setSidePanelPath(path) {
   await callChromeMethod(sidePanel.setOptions, sidePanel, [{ path, enabled: true }]);
 }
 
-async function openSidePanel(windowId) {
+async function openSidePanel() {
   const sidePanel = getSidePanelApi();
 
   if (!sidePanel?.open) {
     throw new Error("Side panel open API is unavailable.");
   }
 
-  const targetWindowId = windowId ?? await getActiveWindowId();
-  const options = typeof targetWindowId === "number" ? { windowId: targetWindowId } : {};
+  const windowId = await getActiveWindowId();
+  const options = typeof windowId === "number" ? { windowId } : {};
 
   await callChromeMethod(sidePanel.open, sidePanel, [options]);
 }
@@ -109,11 +109,13 @@ function buildFallbackPanelPath(url, viewMode = VIEW_MODES.mobile) {
   return `${PANEL_PATH}?${FALLBACK_URL_PARAM}=${encodeURIComponent(url)}&${FALLBACK_VIEW_MODE_PARAM}=${encodeURIComponent(normalizedViewMode)}`;
 }
 
-async function openExtensionPanelFallback(url, viewMode = VIEW_MODES.mobile) {
+async function openExtensionPanelFallback(url, viewMode, panelAlreadyOpen) {
   const path = buildFallbackPanelPath(url, viewMode);
 
   await setSidePanelPath(path);
-  await openSidePanel();
+  if (!panelAlreadyOpen) {
+    await openSidePanel();
+  }
 
   return {
     status: NAVIGATION_STATUS.fallback,
@@ -139,12 +141,14 @@ async function navigateSidePanel(rawUrl, options = {}) {
   const viewMode = normalizeViewMode(options.viewMode);
 
   if (!shouldUseDirectPanel(options)) {
-    return openExtensionPanelFallback(url, viewMode);
+    return openExtensionPanelFallback(url, viewMode, options.panelAlreadyOpen);
   }
 
   try {
     await setSidePanelPath(url);
-    await openSidePanel();
+    if (!options.panelAlreadyOpen) {
+      await openSidePanel();
+    }
 
     return {
       status: NAVIGATION_STATUS.direct,
@@ -155,6 +159,16 @@ async function navigateSidePanel(rawUrl, options = {}) {
   } catch (error) {
     return toFailureState(error);
   }
+}
+
+function navigateSavedSite(site, viewMode) {
+  const runtime = getRuntimeApi();
+  return callChromeMethod(runtime.sendMessage, runtime, [{
+    type: "open-saved-site",
+    siteId: site.id,
+    url: site.url,
+    viewMode
+  }]);
 }
 
 async function openInTab(rawUrl) {
@@ -174,15 +188,9 @@ async function openInTab(rawUrl) {
   };
 }
 
-async function resetPanelToList(windowId) {
-  const setListPath = setSidePanelPath(PANEL_PATH);
-  if (typeof windowId === "number") {
-    // Opening from the extension action must use the gesture before awaiting Chrome APIs.
-    await Promise.all([setListPath, openSidePanel(windowId)]);
-  } else {
-    await setListPath;
-    await openSidePanel();
-  }
+async function resetPanelToList() {
+  await setSidePanelPath(PANEL_PATH);
+  await openSidePanel();
 
   return {
     status: NAVIGATION_STATUS.fallback,
@@ -196,6 +204,7 @@ const navigationStrategy = Object.freeze({
   buildFallbackPanelPath,
   configureDefaultPanel,
   detectBrowser,
+  navigateSavedSite,
   navigateSidePanel,
   normalizeViewMode,
   openInTab,

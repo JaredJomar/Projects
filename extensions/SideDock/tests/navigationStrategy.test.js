@@ -11,6 +11,8 @@ const {
 
 function resetChromeMock() {
   chromeMock.runtime.lastError = undefined;
+  chromeMock.__resetStorageState();
+  chromeMock.runtime.onStartup.addListener.mockClear();
   chromeMock.sidePanel.setOptions.mockClear();
   chromeMock.sidePanel.open.mockClear();
   chromeMock.sidePanel.setPanelBehavior.mockClear();
@@ -38,6 +40,7 @@ function loadBackground() {
   require("../src/constants.js");
   require("../src/browserApi.js");
   require("../src/urlValidator.js");
+  require("../src/siteStore.js");
   require("../src/navigationStrategy.js");
   require("../src/background.js");
 }
@@ -202,6 +205,17 @@ describe("navigationStrategy", () => {
     expect(result.path).toBe(buildFallbackPanelPath("https://example.com", "desktop"));
   });
 
+  test("resumes the direct URL without trying to reopen the already visible Edge panel", async () => {
+    const result = await navigateSidePanel("https://example.com", { browser: "edge", panelAlreadyOpen: true });
+
+    expect(result.status).toBe(NAVIGATION_STATUS.direct);
+    expect(chromeMock.sidePanel.setOptions).toHaveBeenCalledWith(
+      { path: "https://example.com", enabled: true },
+      expect.any(Function)
+    );
+    expect(chromeMock.sidePanel.open).not.toHaveBeenCalled();
+  });
+
   test("extension-action reset restores the list panel and opens it", async () => {
     const result = await resetPanelToList();
 
@@ -217,28 +231,15 @@ describe("navigationStrategy", () => {
     expect(chromeMock.sidePanel.open).toHaveBeenCalledWith({ windowId: 1 }, expect.any(Function));
   });
 
-  test("background extension-action listener resets the side panel to the list", async () => {
+  test("uses the browser toggle and keeps the explicit return-to-rail command", async () => {
     loadBackground();
-    await Promise.resolve();
 
     expect(chromeMock.sidePanel.setPanelBehavior).toHaveBeenCalledWith({ openPanelOnActionClick: true });
+    expect(chromeMock.action.onClicked.addListener).not.toHaveBeenCalled();
+    expect(chromeMock.sidePanel.setOptions).not.toHaveBeenCalled();
 
-    const onClicked = chromeMock.action.onClicked.addListener.mock.calls.at(-1)[0];
-    chromeMock.sidePanel.setOptions.mockClear();
-    chromeMock.sidePanel.open.mockClear();
-    await onClicked();
-
-    expect(chromeMock.sidePanel.setOptions).toHaveBeenCalledWith(
-      { path: PANEL_PATH, enabled: true },
-      expect.any(Function)
-    );
-    expect(chromeMock.sidePanel.open).toHaveBeenCalledWith({ windowId: 1 }, expect.any(Function));
-
-    chromeMock.sidePanel.setOptions.mockClear();
-    chromeMock.sidePanel.open.mockClear();
     const onCommand = chromeMock.commands.onCommand.addListener.mock.calls.at(-1)[0];
     await onCommand("return-to-rail");
-
     expect(chromeMock.sidePanel.setOptions).toHaveBeenCalledWith(
       { path: PANEL_PATH, enabled: true },
       expect.any(Function)
@@ -246,29 +247,46 @@ describe("navigationStrategy", () => {
     expect(chromeMock.sidePanel.open).toHaveBeenCalledWith({ windowId: 1 }, expect.any(Function));
   });
 
-  test("Edge's action reopens the rail on the clicked tab's window with its user gesture", async () => {
+  test("restores the last opened Edge path at browser startup without opening the panel", async () => {
     const userAgent = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 Edg/159.0");
     try {
       loadBackground();
-      expect(chromeMock.sidePanel.setPanelBehavior).toHaveBeenLastCalledWith({ openPanelOnActionClick: false });
+      const { addSite, rememberLastOpenedSite, updatePanelUiSettings } = globalThis.SideBarSiteStore;
+      const site = await addSite({ url: "https://example.com" });
+      await rememberLastOpenedSite(site.id);
+      await updatePanelUiSettings({ open: true, selectedSiteId: "another-site", width: 420 });
 
-      let finishReset;
-      chromeMock.sidePanel.setOptions.mockImplementationOnce((_options, callback) => {
-        finishReset = callback;
-      });
-      const onClicked = chromeMock.action.onClicked.addListener.mock.calls.at(-1)[0];
-      const reopen = onClicked({ windowId: 42 });
+      expect(chromeMock.sidePanel.setPanelBehavior).toHaveBeenCalledWith({ openPanelOnActionClick: true });
+      expect(chromeMock.sidePanel.setOptions).not.toHaveBeenCalled();
+      const onStartup = chromeMock.runtime.onStartup.addListener.mock.calls.at(-1)[0];
+      await onStartup();
 
-      expect(chromeMock.sidePanel.setOptions).toHaveBeenLastCalledWith(
+      expect(chromeMock.sidePanel.setOptions).toHaveBeenCalledWith(
+        { path: site.url, enabled: true },
+        expect.any(Function)
+      );
+      expect(chromeMock.sidePanel.open).not.toHaveBeenCalled();
+    } finally {
+      userAgent.mockRestore();
+    }
+  });
+
+  test("keeps the rail on startup if a legacy record only has a selected site", async () => {
+    const userAgent = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 Edg/159.0");
+    try {
+      loadBackground();
+      const { addSite, updatePanelUiSettings } = globalThis.SideBarSiteStore;
+      const site = await addSite({ url: "https://example.com" });
+      await updatePanelUiSettings({ open: true, selectedSiteId: site.id });
+
+      const onStartup = chromeMock.runtime.onStartup.addListener.mock.calls.at(-1)[0];
+      await onStartup();
+
+      expect(chromeMock.sidePanel.setOptions).toHaveBeenCalledExactlyOnceWith(
         { path: PANEL_PATH, enabled: true },
         expect.any(Function)
       );
-      expect(chromeMock.sidePanel.open).toHaveBeenLastCalledWith({ windowId: 42 }, expect.any(Function));
-      expect(chromeMock.sidePanel.setOptions.mock.invocationCallOrder.at(-1))
-        .toBeLessThan(chromeMock.sidePanel.open.mock.invocationCallOrder.at(-1));
-      expect(chromeMock.tabs.query).not.toHaveBeenCalled();
-      finishReset();
-      await reopen;
+      expect(chromeMock.sidePanel.open).not.toHaveBeenCalled();
     } finally {
       userAgent.mockRestore();
     }

@@ -19,7 +19,8 @@
     STORAGE_KEYS: Object.freeze({
       siteList: SITE_STORAGE_KEY,
       settings: SETTINGS_STORAGE_KEY,
-      panelUi: PANEL_UI_STORAGE_KEY
+      panelUi: PANEL_UI_STORAGE_KEY,
+      lastOpenedSite: "lastOpenedSiteId"
     }),
     INITIAL_SITE_LIST: Object.freeze([]),
     DEFAULT_SETTINGS: Object.freeze({
