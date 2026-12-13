@@ -9,6 +9,7 @@
   const { listSites, readLastOpenedSiteId, rememberLastOpenedSite } = root.SideBarSiteStore;
   const RETURN_TO_RAIL_COMMAND = "return-to-rail";
   let startupRestore = Promise.resolve();
+  let railRequested = false;
 
   function configurePanel() {
     const sidePanel = getSidePanelApi();
@@ -29,6 +30,9 @@
       return configureDefaultPanel();
     }
     const [siteId, sites] = await Promise.all([readLastOpenedSiteId(), listSites()]);
+    if (railRequested) {
+      return;
+    }
     const site = sites.find((entry) => entry.id === siteId);
     return site ? navigateSidePanel(site.url, { panelAlreadyOpen: true }) : configureDefaultPanel();
   }
@@ -74,9 +78,10 @@
     runtime?.onMessage?.addListener?.(handleMessage);
     runtime?.onInstalled?.addListener?.(startRestore);
     runtime?.onStartup?.addListener?.(startRestore);
-    commands?.onCommand?.addListener?.((command) => {
+    commands?.onCommand?.addListener?.((command, tab) => {
       if (command === RETURN_TO_RAIL_COMMAND) {
-        return startupRestore.then(resetPanelToList).catch(() => undefined);
+        railRequested = true;
+        return resetPanelToList(tab?.windowId).catch(() => undefined);
       }
 
       return undefined;

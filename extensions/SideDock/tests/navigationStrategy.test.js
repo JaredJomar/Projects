@@ -238,13 +238,20 @@ describe("navigationStrategy", () => {
     expect(chromeMock.action.onClicked.addListener).not.toHaveBeenCalled();
     expect(chromeMock.sidePanel.setOptions).not.toHaveBeenCalled();
 
+    let finishPathChange;
+    chromeMock.sidePanel.setOptions.mockImplementationOnce((_options, callback) => {
+      finishPathChange = callback;
+    });
     const onCommand = chromeMock.commands.onCommand.addListener.mock.calls.at(-1)[0];
-    await onCommand("return-to-rail");
+    const openRail = onCommand("return-to-rail", { windowId: 42 });
     expect(chromeMock.sidePanel.setOptions).toHaveBeenCalledWith(
       { path: PANEL_PATH, enabled: true },
       expect.any(Function)
     );
-    expect(chromeMock.sidePanel.open).toHaveBeenCalledWith({ windowId: 1 }, expect.any(Function));
+    expect(chromeMock.sidePanel.open).toHaveBeenCalledWith({ windowId: 42 }, expect.any(Function));
+    expect(chromeMock.tabs.query).not.toHaveBeenCalled();
+    finishPathChange();
+    await openRail;
   });
 
   test("restores the last opened Edge path at browser startup without opening the panel", async () => {
@@ -266,6 +273,32 @@ describe("navigationStrategy", () => {
         expect.any(Function)
       );
       expect(chromeMock.sidePanel.open).not.toHaveBeenCalled();
+    } finally {
+      userAgent.mockRestore();
+    }
+  });
+
+  test("keeps the rail if the shortcut runs while Edge is still reading the last site", async () => {
+    const userAgent = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 Edg/159.0");
+    try {
+      loadBackground();
+      const { addSite } = globalThis.SideBarSiteStore;
+      const site = await addSite({ url: "https://example.com" });
+      let releaseSiteId;
+      chromeMock.storage.local.get.mockImplementationOnce(() => new Promise((resolve) => {
+        releaseSiteId = () => resolve({ lastOpenedSiteId: site.id });
+      }));
+      const onStartup = chromeMock.runtime.onStartup.addListener.mock.calls.at(-1)[0];
+      const startup = onStartup();
+      const onCommand = chromeMock.commands.onCommand.addListener.mock.calls.at(-1)[0];
+      await onCommand("return-to-rail", { windowId: 42 });
+      releaseSiteId();
+      await startup;
+
+      expect(chromeMock.sidePanel.setOptions).toHaveBeenCalledExactlyOnceWith(
+        { path: PANEL_PATH, enabled: true },
+        expect.any(Function)
+      );
     } finally {
       userAgent.mockRestore();
     }
