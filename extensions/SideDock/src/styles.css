@@ -78,6 +78,7 @@ select:focus-visible {
   scrollbar-width: thin;
 }
 
+.panel[hidden],
 .panel__drawer[hidden] {
   display: none;
 }
