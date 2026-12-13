@@ -1,4 +1,7 @@
 const chromeMock = require("./__mocks__/chrome.js");
+const { readFileSync } = require("node:fs");
+const { resolve } = require("node:path");
+const { runInNewContext } = require("node:vm");
 const { STORAGE_KEYS } = require("../src/constants.js");
 const {
   listSites,
@@ -44,6 +47,41 @@ describe("siteStore", () => {
     expect(chromeMock.storage.local.set.mock.calls.at(-1)[0]).toEqual({
       [STORAGE_KEYS.siteList]: [addedSite]
     });
+  });
+
+  test("keeps both sites when separate panels save at the same time", async () => {
+    let lockTail = Promise.resolve();
+    const locks = {
+      request(_name, operation) {
+        const result = lockTail.then(operation);
+        lockTail = result.catch(() => undefined);
+        return result;
+      }
+    };
+    const source = readFileSync(resolve(__dirname, "../src/siteStore.js"), "utf8");
+    const createStore = () => {
+      const context = {
+        module: { exports: {} },
+        navigator: { locks },
+        SideBarConstants: require("../src/constants.js"),
+        SideBarBrowserApi: require("../src/browserApi.js"),
+        SideBarUrlValidator: require("../src/urlValidator.js")
+      };
+      runInNewContext(source, context);
+      return context.module.exports;
+    };
+
+    const firstPanel = createStore();
+    const secondPanel = createStore();
+    await Promise.all([
+      firstPanel.addSite({ url: "first.example" }),
+      secondPanel.addSite({ url: "second.example" })
+    ]);
+
+    expect((await listSites()).map((site) => site.url)).toEqual([
+      "https://first.example",
+      "https://second.example"
+    ]);
   });
 
   test("serializes concurrent site and panel UI mutations", async () => {

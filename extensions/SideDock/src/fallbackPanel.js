@@ -94,11 +94,7 @@ function createFallbackPanelApp(options = {}) {
   }
 
   async function handleReturnToRail() {
-    return navigationStrategy.resetPanelToList();
-  }
-
-  function handleKeyDown(event) {
-    return undefined;
+    return navigationStrategy.configureDefaultPanel();
   }
 
   function init() {
@@ -107,6 +103,7 @@ function createFallbackPanelApp(options = {}) {
     if (warning) {
       warning.textContent = FALLBACK_WARNING_TEXT;
     }
+    backRailButton?.addEventListener("click", handleReturnToRail);
 
     try {
       currentUrl = urlValidator.normalizeSiteUrl(readFallbackUrl(locationRef));
@@ -122,13 +119,6 @@ function createFallbackPanelApp(options = {}) {
         openTabButton.disabled = false;
         openTabButton.addEventListener("click", handleOpenInTab);
       }
-
-      if (backRailButton) {
-        backRailButton.disabled = false;
-        backRailButton.addEventListener("click", handleReturnToRail);
-      }
-
-      documentRef.addEventListener?.("keydown", handleKeyDown);
     } catch (error) {
       currentUrl = "";
       setMessage(error.message || FALLBACK_FAILURE_TEXT, "error");
@@ -136,18 +126,12 @@ function createFallbackPanelApp(options = {}) {
       if (openTabButton) {
         openTabButton.disabled = true;
       }
-
-      if (backRailButton) {
-        backRailButton.disabled = false;
-        backRailButton.addEventListener("click", handleReturnToRail);
-      }
     }
   }
 
   return Object.freeze({
     init,
     handleOpenInTab,
-    handleKeyDown,
     handleReturnToRail,
     showEmbeddingFailure,
     getCurrentUrl: () => currentUrl,

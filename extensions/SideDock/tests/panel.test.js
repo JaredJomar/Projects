@@ -17,11 +17,9 @@ function setPanelMarkup() {
           <option value="desktop">Desktop</option>
         </select>
         <p id="panel-status" role="status"></p>
+        <button id="panel-open-tab" type="button" hidden>Open in Tab</button>
         <p id="empty-state"></p>
         <div id="selected-site-details"></div>
-        <section id="website-view" hidden>
-          <iframe id="website-frame" title="Selected website"></iframe>
-        </section>
       </section>
       <aside class="panel-rail">
         <button id="rail-settings" type="button">Settings</button>
@@ -52,7 +50,10 @@ describe("panel UI", () => {
     chromeMock.runtime.sendMessage.mockImplementation((message, sendResponse) => {
       handleMessage(message, {}, sendResponse);
     });
-    navigationStrategy = { navigateSavedSite: vi.fn(navigateSavedSite) };
+    navigationStrategy = {
+      navigateSavedSite: vi.fn(navigateSavedSite),
+      openInTab: vi.fn(async () => undefined)
+    };
   });
 
   test("renders the exact empty state when storage has no sites", async () => {
@@ -83,7 +84,6 @@ describe("panel UI", () => {
     await flushPromises();
 
     expect(document.getElementById("panel-drawer").hidden).toBe(false);
-    expect(document.getElementById("panel-drawer").dataset.mode).toBe("controls");
   });
 
   test("renders a stored site as a reorderable rail icon with controls", async () => {
@@ -102,7 +102,7 @@ describe("panel UI", () => {
     expect(document.querySelector(".site-list__rail-button .site-list__icon-image")).toBeNull();
     expect(document.querySelector(".site-list__rail-button .site-list__icon").textContent).toBe("E");
     expect(document.querySelector(".site-list__url").textContent).toBe("https://example.com");
-    expect([...document.querySelectorAll("button")].map((button) => button.textContent)).toEqual([
+    expect([...document.querySelectorAll("button:not([hidden])")].map((button) => button.textContent)).toEqual([
       "Resize",
       "Pin",
       "Close",
@@ -193,6 +193,73 @@ describe("panel UI", () => {
 
     expect(document.getElementById("panel-status").textContent).toBe("Panel rejected the request.");
     expect(await siteStore.readLastOpenedSiteId()).toBe(first.id);
+  });
+
+  test("keeps the drawer pinned when the rail is reopened", async () => {
+    await siteStore.updatePanelUiSettings({ pinned: true });
+    const app = createPanelApp({ documentRef: document, siteStore, navigationStrategy });
+    await app.init();
+
+    expect(document.getElementById("pin-sidebar").getAttribute("aria-pressed")).toBe("true");
+    document.getElementById("close-sidebar").click();
+    await flushPromises();
+    expect(document.getElementById("panel-drawer").hidden).toBe(false);
+  });
+
+  test("offers to open the same site in a tab when panel navigation fails", async () => {
+    const site = await siteStore.addSite({ url: "https://example.com", title: "Example" });
+    const app = createPanelApp({ documentRef: document, siteStore, navigationStrategy });
+    await app.init();
+    navigationStrategy.navigateSavedSite.mockRejectedValueOnce(new Error("Navigation failed."));
+    document.querySelector(".site-list__rail-button").click();
+    await flushPromises();
+
+    expect(document.getElementById("panel-status").textContent).toBe("Navigation failed.");
+    const openTab = document.getElementById("panel-open-tab");
+    expect(openTab.hidden).toBe(false);
+    openTab.click();
+    await flushPromises();
+    expect(navigationStrategy.openInTab).toHaveBeenCalledExactlyOnceWith(site.url);
+  });
+
+  test("keeps recovery tied to the latest site while navigation requests overlap", async () => {
+    const first = await siteStore.addSite({ url: "https://one.example", title: "One" });
+    const second = await siteStore.addSite({ url: "https://two.example", title: "Two" });
+    let finishSelection;
+    let rejectFirstTab;
+    const app = createPanelApp({
+      documentRef: document,
+      siteStore: {
+        ...siteStore,
+        updatePanelUiSettings: (changes) => new Promise((resolve) => {
+          finishSelection = () => resolve(siteStore.updatePanelUiSettings(changes));
+        })
+      },
+      navigationStrategy
+    });
+    await app.init();
+    navigationStrategy.navigateSavedSite.mockRejectedValueOnce(new Error("One failed."));
+    await app.handleOpenSite(first);
+    navigationStrategy.openInTab.mockImplementationOnce(() => new Promise((_resolve, reject) => {
+      rejectFirstTab = reject;
+    }));
+
+    const recoveryButton = document.getElementById("panel-open-tab");
+    recoveryButton.click();
+    navigationStrategy.navigateSavedSite.mockRejectedValueOnce(new Error("Two failed."));
+    document.querySelector('[aria-label="Open Two"]').click();
+    expect(recoveryButton.hidden).toBe(true);
+    recoveryButton.click();
+    expect(navigationStrategy.openInTab).toHaveBeenCalledExactlyOnceWith(first.url);
+    finishSelection();
+    await flushPromises();
+    rejectFirstTab(new Error("One tab failed."));
+    await flushPromises();
+
+    expect(document.getElementById("panel-status").textContent).toBe("Two failed.");
+    recoveryButton.click();
+    await flushPromises();
+    expect(navigationStrategy.openInTab).toHaveBeenLastCalledWith(second.url);
   });
 
   test("reorders rail sites and persists the new order", async () => {

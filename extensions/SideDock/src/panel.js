@@ -25,8 +25,7 @@
     const emptyState = documentRef.getElementById("empty-state");
     const selectedSiteDetails = documentRef.getElementById("selected-site-details");
     const status = documentRef.getElementById("panel-status");
-    const websiteView = documentRef.getElementById("website-view");
-    const websiteFrame = documentRef.getElementById("website-frame");
+    const openTabButton = documentRef.getElementById("panel-open-tab");
     const addCurrentSiteButton = documentRef.getElementById("add-current-site");
     const railSettingsButton = documentRef.getElementById("rail-settings");
     const closeSidebarButton = documentRef.getElementById("close-sidebar");
@@ -36,13 +35,27 @@
     let currentSettings = DEFAULT_SETTINGS;
     let currentSites = [];
     let selectedSiteId = "";
+    let failedSiteUrl = "";
+    let navigationAttempt = 0;
 
     function setStatus(message, tone = "neutral") {
+      failedSiteUrl = "";
+      if (openTabButton) {
+        openTabButton.hidden = true;
+      }
       if (!status) {
         return;
       }
       status.textContent = message;
       status.dataset.tone = tone;
+    }
+
+    function offerOpenInTab(url, message) {
+      setStatus(message, "error");
+      failedSiteUrl = url;
+      if (openTabButton) {
+        openTabButton.hidden = false;
+      }
     }
 
     const drawerController = defaultPanelDrawer.createPanelDrawer({
@@ -51,8 +64,6 @@
       siteStore,
       panelRoot,
       drawer,
-      websiteView,
-      websiteFrame,
       pinSidebarButton,
       getSelectedSiteId: () => selectedSiteId,
       onSelectedSiteId: (siteId) => {
@@ -82,9 +93,6 @@
     function renderSites(sites) {
       currentSites = sites;
       selectedSiteId = siteListView.renderSites(sites, selectedSiteId);
-      if (sites.length === 0) {
-        drawerController.showControlsMode();
-      }
     }
 
     async function refreshSites() {
@@ -100,24 +108,62 @@
       await refreshSites();
     }
 
-    async function handleOpenSite(site) {
-      const viewMode = siteStore.resolveSiteViewMode(site, currentSettings);
-      const result = await navigationStrategy.navigateSavedSite(site, viewMode);
+    function beginNavigation() {
+      setStatus("Opening site from the sidebar.");
+      return ++navigationAttempt;
+    }
 
-      if (result?.ok === false) {
-        setStatus(result.message || "Unable to open this site from the sidebar.", "error");
+    async function handleOpenSite(site, attempt = beginNavigation()) {
+      const viewMode = siteStore.resolveSiteViewMode(site, currentSettings);
+      const result = await navigationStrategy.navigateSavedSite(site, viewMode).catch((error) => ({
+        ok: false,
+        message: error.message
+      }));
+
+      if (attempt !== navigationAttempt) {
         return result;
       }
-
-      setStatus("Opening site from the sidebar.", "success");
+      if (!result?.ok) {
+        offerOpenInTab(site.url, result?.message || "Unable to open this site from the sidebar.");
+      } else {
+        setStatus("Opening site from the sidebar.", "success");
+      }
       return result;
     }
 
+    async function handleOpenFailedSiteInTab() {
+      const url = failedSiteUrl;
+      const attempt = navigationAttempt;
+      if (!url) {
+        return;
+      }
+      try {
+        await navigationStrategy.openInTab(url);
+        if (attempt === navigationAttempt && url === failedSiteUrl) {
+          setStatus("Site opened in a tab.", "success");
+        }
+      } catch (error) {
+        if (attempt === navigationAttempt && url === failedSiteUrl) {
+          offerOpenInTab(url, error.message || "Unable to open this site in a tab.");
+        }
+      }
+    }
+
     async function handleSelectSite(site) {
+      const attempt = beginNavigation();
       selectedSiteId = site.id;
       renderSites(currentSites);
-      await drawerController.updatePanelUi({ open: true, selectedSiteId: site.id });
-      await handleOpenSite(site);
+      try {
+        await drawerController.updatePanelUi({ open: true, selectedSiteId: site.id });
+      } catch (error) {
+        if (attempt === navigationAttempt) {
+          setStatus(error.message || "Unable to select this site.", "error");
+        }
+        return;
+      }
+      if (attempt === navigationAttempt) {
+        await handleOpenSite(site, attempt);
+      }
     }
 
     async function handleReorderSites(sourceSiteId, targetSiteId) {
@@ -182,17 +228,13 @@
       }
     }
 
-    function handleKeyDown(event) {
-      return undefined;
-    }
-
     async function init() {
       const panelUi = await siteStore.readPanelUiSettings();
-      drawerController.applyPanelUi({ ...panelUi, open: true, pinned: false });
+      drawerController.applyPanelUi({ ...panelUi, open: true });
       addCurrentSiteButton?.addEventListener("click", handleAddCurrentSite);
+      openTabButton?.addEventListener("click", handleOpenFailedSiteInTab);
       railSettingsButton?.addEventListener("click", drawerController.openDrawer);
       closeSidebarButton?.addEventListener("click", drawerController.handleCloseSidebar);
-      documentRef.addEventListener?.("keydown", handleKeyDown);
       globalViewModeSelect?.addEventListener("change", handleGlobalViewModeChange);
       pinSidebarButton?.addEventListener("click", drawerController.handlePinSidebar);
       resizeHandle?.addEventListener("mousedown", drawerController.handleResizeStart);
@@ -207,7 +249,6 @@
       handleAddCurrentSite,
       handleGlobalViewModeChange,
       handleCloseSidebar: drawerController.handleCloseSidebar,
-      handleKeyDown,
       handlePinSidebar: drawerController.handlePinSidebar,
       handleRememberVisibleWidth: drawerController.handleRememberVisibleWidth,
       handleReorderSites,

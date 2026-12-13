@@ -83,19 +83,6 @@ select:focus-visible {
   display: none;
 }
 
-.panel__drawer[data-mode="website"] {
-  padding: 0;
-  gap: 0;
-  overflow: hidden;
-}
-
-.panel__drawer[data-mode="website"] .panel__header,
-.panel__drawer[data-mode="website"] .settings-section,
-.panel__drawer[data-mode="website"] .panel-status,
-.panel__drawer[data-mode="website"] .site-section {
-  display: none;
-}
-
 .panel__header {
   min-height: 54px;
   padding: 0 0 14px;
@@ -217,7 +204,6 @@ select:focus-visible {
 }
 
 .settings-section__select,
-.site-form__input,
 .site-list__select {
   min-height: 38px;
   border: 1px solid var(--border-strong);
@@ -519,36 +505,11 @@ select:focus-visible {
   display: none;
 }
 
-.website-view {
-  flex: 1;
-  min-height: 0;
-  background: #fff;
-}
-
-.website-view[hidden] {
-  display: none;
-}
-
-.website-view__frame {
-  width: 100%;
-  height: 100%;
-  min-height: 100vh;
-  border: 0;
-  background: #fff;
-}
-
-.website-view__frame[data-view-mode="mobile"] {
-  max-width: 430px;
-}
-
-.website-view__frame[data-view-mode="desktop"] {
-  max-width: none;
-}
-
 .fallback-panel {
-  min-height: 100vh;
+  height: 100vh;
   display: flex;
   flex-direction: column;
+  overflow-y: auto;
   background: var(--panel-bg);
 }
 
@@ -558,6 +519,7 @@ select:focus-visible {
 
 .fallback-panel__header {
   display: flex;
+  flex-shrink: 0;
   flex-direction: column;
   gap: 10px;
   padding: 16px;
@@ -589,9 +551,9 @@ select:focus-visible {
 }
 
 .fallback-panel__frame {
-  flex: 1;
+  flex: 1 0 0;
   width: 100%;
-  min-height: 420px;
+  min-height: min(160px, 40vh);
   border: 0;
   background: #fff;
 }

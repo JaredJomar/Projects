@@ -64,15 +64,15 @@ async function setSidePanelPath(path) {
   await callChromeMethod(sidePanel.setOptions, sidePanel, [{ path, enabled: true }]);
 }
 
-async function openSidePanel() {
+async function openSidePanel(windowId) {
   const sidePanel = getSidePanelApi();
 
   if (!sidePanel?.open) {
     throw new Error("Side panel open API is unavailable.");
   }
 
-  const windowId = await getActiveWindowId();
-  const options = typeof windowId === "number" ? { windowId } : {};
+  const targetWindowId = windowId ?? await getActiveWindowId();
+  const options = typeof targetWindowId === "number" ? { windowId: targetWindowId } : {};
 
   await callChromeMethod(sidePanel.open, sidePanel, [options]);
 }
@@ -161,7 +161,7 @@ async function navigateSidePanel(rawUrl, options = {}) {
   }
 }
 
-function navigateSavedSite(site, viewMode) {
+async function navigateSavedSite(site, viewMode) {
   const runtime = getRuntimeApi();
   return callChromeMethod(runtime.sendMessage, runtime, [{
     type: "open-saved-site",
@@ -188,15 +188,16 @@ async function openInTab(rawUrl) {
   };
 }
 
-async function resetPanelToList() {
-  await setSidePanelPath(PANEL_PATH);
+async function resetPanelToList(windowId) {
+  const configure = configureDefaultPanel();
+  if (typeof windowId === "number") {
+    // The shortcut's gesture is available before the browser replies to setOptions.
+    const [result] = await Promise.all([configure, openSidePanel(windowId)]);
+    return result;
+  }
+  const result = await configure;
   await openSidePanel();
-
-  return {
-    status: NAVIGATION_STATUS.fallback,
-    ok: true,
-    path: PANEL_PATH
-  };
+  return result;
 }
 
 const navigationStrategy = Object.freeze({

@@ -82,6 +82,10 @@
   }
 
   function runSerializedMutation(mutation) {
+    const locks = root.navigator?.locks;
+    if (locks) {
+      return locks.request("sidedock-storage", mutation);
+    }
     const result = mutationTail.then(mutation);
     mutationTail = result.catch(() => undefined);
     return result;
@@ -194,11 +198,7 @@
   async function updatePanelUiSettings(partialSettings = {}) {
     return runSerializedMutation(async () => {
       const existingSettings = await readPanelUiSettings();
-      const nextSettings = normalizePanelUiRecord({ ...existingSettings, ...partialSettings });
-
-      await writePanelUiSettings(nextSettings);
-
-      return nextSettings;
+      return writePanelUiSettings({ ...existingSettings, ...partialSettings });
     });
   }
 
@@ -318,15 +318,7 @@
 
   async function updateGlobalViewMode(viewMode) {
     return runSerializedMutation(async () => {
-      const existingSettings = await readSettings();
-      const nextSettings = Object.freeze({
-        ...existingSettings,
-        globalViewMode: normalizeGlobalViewMode(viewMode)
-      });
-
-      await writeSettings(nextSettings);
-
-      return nextSettings;
+      return writeSettings({ globalViewMode: viewMode });
     });
   }
 
