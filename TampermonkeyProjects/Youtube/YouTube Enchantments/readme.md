@@ -69,9 +69,16 @@ Access the settings panel (F2) to customize:
 
 ## Browser regression test
 
-From the `tests` directory, run `npm ci`, `npx playwright install chromium`, then `npm run test:browser`. The fixture loads the actual userscript locally and checks Watch → Shorts → Back for lingering scroll callbacks and duplicated settings controls.
+On Linux with systemd, run `bash tests/install-fixture-sync.sh` once from the userscript directory to refresh the offline copy on save and at login. The watcher tracks the main checkout and linked Git worktrees. Each compatible fixture uses its own userscript. Removing a worktree leaves the other checkouts active. The installer copies the sync tools into the user data directory. Rerun it after modifying those tools or moving the main repository. To stop it, use `systemctl --user disable --now youtube-enchantments-fixture.path youtube-enchantments-fixture.service`.
+
+From the `tests` directory, run `npm ci`, `npx playwright install chromium`, then `npm run test:browser`. Open `tests/navigation.fixture.html` directly to run the checks. If the browser blocks the parent directory, the fixture automatically uses its embedded copy. The browser test command refreshes that copy and verifies both paths. The fixture loads the actual userscript locally and checks Watch → Shorts → Back for lingering scroll callbacks and duplicated settings controls.
 
 ## Version History
+
+### v0.9.0
+- Limit attribute and text monitoring to video cards and check each grid slot once per batch of changes.
+- Search playlists in Save to or Guardar en and prefill the search and new playlist title with the channel name. Disable the standalone YouTube Playlist Dialog Enhancer to avoid duplicate controls.
+- Hide members-only videos by default using YouTube badges and English or Spanish labels. Press F2 to turn the filter off and restore hidden videos immediately.
 
 ### v0.8.7
 - Stop auto-scroll when browser history changes the page, including when going back from Shorts to Watch.
@@ -141,5 +148,5 @@ From the `tests` directory, run `npm ci`, `npx playwright install chromium`, the
 <div align="center">
 <img src="https://www.google.com/s2/favicons?sz=64&domain=youtube.com" alt="YouTube Icon">
 
-**Current Version: 0.8.7**
+**Current Version: 0.9.0**
 </div>
