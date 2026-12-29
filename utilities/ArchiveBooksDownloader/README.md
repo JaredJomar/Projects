@@ -8,7 +8,7 @@ A simple utility that enhances the [Archive.org-Downloader](https://github.com/M
 ## ✨ Features
 
 - **Simplified Download Process**: Just enter the book URL and start downloading
-- **Credential Storage**: Saves your Archive.org credentials so you don't need to re-enter them
+- **Sign-in**: Prompts for credentials on each run and hides password input
 - **Customizable Image Resolution**: Preset image quality for consistent downloads
 - **User-Friendly Interface**: Simple batch file execution with minimal input required
 
@@ -35,28 +35,23 @@ cd Archive.org-Downloader
 pip install -r requirements.txt
 ```
 
-### Step 3: Configure the Batch File
+### Step 3. Install the launcher
 
-1. Copy the `ArchiveBooksDownloads.bat` file into your newly cloned `Archive.org-Downloader` folder
-2. Open `ArchiveBooksDownloads.bat` in any text editor
-3. Edit the following lines with your information:
-   ```batch
-   set "Email= -e your_email@example.com"
-   set "Password= -p your_password"
-   set "imageResolution= -r 3"  # Image resolution (0-10, where 0 is highest quality)
-   ```
-4. Save the batch file
+Copy both `ArchiveBooksDownloads.bat` and `archive_launcher.py` beside
+`archive-org-downloader.py` in the trusted checkout. Remove credentials from
+any older batch files. The launcher passes your credentials directly to that
+Python script in memory.
 
 ## 🚀 How to Use
 
-1. Navigate to the `Archive.org-Downloader` folder
-2. Double-click on `ArchiveBooksDownloads.bat` to run it
-3. When prompted, paste the Archive.org URL of the book you want to download
-4. The download will begin automatically and save the book in the same folder
+1. Double-click `ArchiveBooksDownloads.bat`.
+2. Paste an HTTPS book link such as `https://archive.org/details/example`.
+   The launcher removes viewer page numbers and query parameters.
+3. Enter your Archive.org email and password when prompted.
 
 ## ⚙️ Customization
 
-- **Image Resolution**: You can modify the default image resolution in the batch file
+- **Image Resolution**: You can change `RESOLUTION` in `archive_launcher.py`
   - Values range from 0 (highest quality) to 10 (lowest quality)
   - Default is set to 3 for a good balance of quality and file size
 

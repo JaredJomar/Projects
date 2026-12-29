@@ -215,7 +215,7 @@ Automate captcha verification across websites.
 A batch file utility that simplifies downloading books from Archive.org.
 
 **Key Features:**
-- 💾 Saves credentials and preferences
+- 🔐 Prompts for credentials on each run
 - 🖼️ Sets default image resolution
 - 📚 Quick book link entry
 - 📂 Organized downloads
