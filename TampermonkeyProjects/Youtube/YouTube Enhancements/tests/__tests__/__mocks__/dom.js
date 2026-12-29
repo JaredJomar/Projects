@@ -1,5 +1,5 @@
 /**
- * DOM Mock Helpers for YouTube Enchantments Tests
+ * DOM Mock Helpers for YouTube Enhancements Tests
  * Provides reusable DOM element creation and manipulation utilities
  */
 

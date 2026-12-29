@@ -17,7 +17,7 @@ export default defineConfig({
     reporters: ['verbose'],
     coverage: {
       provider: 'v8',
-      include: ['YouTubeEnchantments.js'],
+      include: ['YouTubeEnhancements.js'],
       exclude: ['vitest.config.mjs'],
       thresholds: {
         branches: 70,

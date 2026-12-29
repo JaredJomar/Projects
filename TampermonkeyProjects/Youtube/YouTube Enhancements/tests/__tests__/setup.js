@@ -1,5 +1,5 @@
 /**
- * Global Test Setup for YouTube Enchantments Tests
+ * Global Test Setup for YouTube Enhancements Tests
  * This file runs before all test files and sets up necessary mocks
  */
 

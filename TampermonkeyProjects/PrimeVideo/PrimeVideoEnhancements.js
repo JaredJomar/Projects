@@ -1,5 +1,5 @@
 // ==UserScript==
-// @name         Prime Video Enchantments
+// @name         Prime Video Enhancements
 // @namespace    http://tampermonkey.net/
 // @version      0.2.6
 // @description  Enhancements for Prime Video player: auto Fullscreen, skip intro, skip credits, and more.
@@ -50,11 +50,11 @@
     }
 
     function showSettingsDialog(player = findPlaybackContainer()) {
-        if (document.getElementById('primeVideoEnchantmentsDialog')) return;
+        if (document.getElementById('primeVideoEnhancementsDialog')) return;
 
         const dialogHTML = `
-        <div id="primeVideoEnchantmentsDialog" class="dpe-dialog" role="dialog" aria-labelledby="primeVideoSettingsTitle" tabindex="-1">
-            <h3 id="primeVideoSettingsTitle">Prime Video Enchantments</h3>
+        <div id="primeVideoEnhancementsDialog" class="dpe-dialog" role="dialog" aria-labelledby="primeVideoSettingsTitle" tabindex="-1">
+            <h3 id="primeVideoSettingsTitle">Prime Video Enhancements</h3>
             <div class="dpe-toggle-container" title="Automatically skip episode recaps">
                 <label class="dpe-toggle">
                     <input type="checkbox" id="enableSkipRecap" ${config.enableSkipRecap ? 'checked' : ''}>
@@ -198,11 +198,11 @@
 
         document.getElementById('saveSettingsButton').addEventListener('click', saveAndCloseSettings);
         document.getElementById('cancelSettingsButton').addEventListener('click', closeSettingsDialog);
-        document.getElementById('primeVideoEnchantmentsDialog').focus({ preventScroll: true });
+        document.getElementById('primeVideoEnhancementsDialog').focus({ preventScroll: true });
     }
 
     function closeSettingsDialog() {
-        const dialog = document.getElementById('primeVideoEnchantmentsDialog');
+        const dialog = document.getElementById('primeVideoEnhancementsDialog');
         if (dialog) {
             dialog.parentElement.remove();
             if (settingsReturnFocus?.isConnected) settingsReturnFocus.focus({ preventScroll: true });
@@ -267,7 +267,7 @@
     const observer = new MutationObserver(handleSkipActions);
     observer.observe(document.body, { childList: true, subtree: true });
 
-    GM_registerMenuCommand('Prime Video Enchantments', () => showSettingsDialog());
+    GM_registerMenuCommand('Prime Video Enhancements', () => showSettingsDialog());
 
     document.addEventListener('keyup', (event) => {
         if (event.key !== 'F2' && event.key !== 'Escape') return;
@@ -279,7 +279,7 @@
             origin.closest?.('input:not([type="checkbox"]), textarea, select, [role="textbox"], [role="searchbox"], [role="combobox"]')) return;
 
         const pageTarget = target === document.body || target === document.documentElement;
-        const dialog = document.getElementById('primeVideoEnchantmentsDialog');
+        const dialog = document.getElementById('primeVideoEnhancementsDialog');
         if (dialog && (pageTarget || dialog.contains(target))) {
             closeSettingsDialog();
             return;

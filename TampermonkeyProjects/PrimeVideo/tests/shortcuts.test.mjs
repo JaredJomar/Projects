@@ -4,8 +4,8 @@ import { createRequire } from 'node:module';
 import { after, before, test } from 'node:test';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const source = readFileSync(new URL('../PrimeVideoEnhanncements.js', import.meta.url), 'utf8');
-const settings = '#primeVideoEnchantmentsDialog';
+const source = readFileSync(new URL('../PrimeVideoEnhancements.js', import.meta.url), 'utf8');
+const settings = '#primeVideoEnhancementsDialog';
 let browser;
 
 before(async () => {

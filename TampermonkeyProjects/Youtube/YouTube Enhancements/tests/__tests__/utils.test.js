@@ -282,7 +282,7 @@ describe('Utility Functions', () => {
     });
     
     it('should format messages with prefix and timestamp', () => {
-      const prefix = '[YouTubeEnchantments]';
+      const prefix = '[YouTubeEnhancements]';
       const timestamp = new Date().toISOString();
       const message = 'Test';
       

@@ -1,5 +1,36 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>YouTube Enhancements navigation fixture</title>
+<h1>YouTube Enhancements navigation fixture</h1>
+<pre id="diagnostics"></pre>
+<pre id="results">RUNNING</pre>
+<script>
+    let startupError;
+    window.addEventListener('error', event => {
+        if (event.message) startupError = event.message;
+    });
+    // Keep the fixture off YouTube and disable automations unrelated to navigation.
+    window.GM_getValue = () => ({
+        autoLikeEnabled: false, adBlockBypassEnabled: false,
+        removeGamesEnabled: false, loggingEnabled: false
+    });
+    window.GM_setValue = () => {};
+    let menuCount = 0;
+    const diagnostics = document.querySelector('#diagnostics');
+    window.GM_registerMenuCommand = () => {
+        menuCount++;
+        const script = document.currentScript;
+        const source = script?.src ? script.src.split('?')[0] : script?.dataset.source;
+        diagnostics.textContent = 'Menu registered by ' + (source || 'unknown script');
+    };
+    let scrollCalls = 0;
+    window.scrollBy = () => { scrollCalls++; };
+</script>
+<!-- Generated fallback for browsers that block the external script. Edit YouTubeEnhancements.js.
+     The installed watcher refreshes this block on save. npm run test:browser also refreshes it. -->
+<script type="text/plain" id="bundled-userscript">
 // ==UserScript==
-// @name           YouTube Enchantments
+// @name           YouTube Enhancements
 // @namespace      http://tampermonkey.net/
 // @version        0.9.0
 // @description    Adds playlist search and channel autofill, hides members-only videos, automatically likes videos of channels you're subscribed to, scrolls down on Youtube with a toggle button, and bypasses the AdBlock ban.
@@ -21,7 +52,7 @@
     // ============================================================================
     // CONSTANTS
     // ============================================================================
-    
+
     const SELECTORS = {
         PLAYER: '#movie_player',
         SUBSCRIBE_BUTTON: '#subscribe-button > ytd-subscribe-button-renderer, ytd-reel-player-overlay-renderer #subscribe-button, tp-yt-paper-button[subscribed]',
@@ -63,7 +94,7 @@
     // Handles all console logging with styled output and timestamp tracking.
     // Provides info, warning, success, and error log levels.
     // Can be enabled/disabled globally to control logging verbosity.
-    
+
     class Logger {
         constructor(enabled = true) {
             this.enabled = enabled;
@@ -73,7 +104,7 @@
                 success: 'color: #4CAF50; font-weight: bold',
                 error: 'color: #F44336; font-weight: bold'
             };
-            this.prefix = '[YouTubeEnchantments]';
+            this.prefix = '[YouTubeEnhancements]';
         }
 
         getTimestamp() {
@@ -112,7 +143,7 @@
     // Handles default values, merging saved settings with defaults.
     // Provides methods to get, set, toggle, and validate numeric settings.
     // Ensures settings are persisted between script executions.
-    
+
     class SettingsManager {
         constructor(logger) {
             this.logger = logger;
@@ -176,7 +207,7 @@
     // Static utility class for URL parsing and manipulation.
     // Extracts query parameters (video ID, playlist ID, index) from URLs.
     // Converts time format strings (1h2m3s) to seconds for video timestamps.
-    
+
     class UrlUtils {
         static extractParams(url) {
             try {
@@ -211,7 +242,7 @@
     // ============================================================================
     // UTILITY FUNCTIONS
     // ============================================================================
-    
+
     function throttle(fn, wait) {
         let last = 0;
         let timeout = null;
@@ -238,7 +269,7 @@
             try {
                 if (window.YT && window.YT.Player) return resolve();
 
-                const existing = Array.from(document.scripts).find(s => 
+                const existing = Array.from(document.scripts).find(s =>
                     s.src && s.src.includes('https://www.youtube.com/iframe_api'));
                 if (existing) {
                     existing.addEventListener('load', () => resolve());
@@ -264,7 +295,7 @@
     // Injects YouTube IFrame API, creates embedded player iframes.
     // Handles player initialization, event callbacks (ready, state, error).
     // Manages duplicate iframe cleanup and scroll behavior for fixed positioning.
-    
+
     class PlayerManager {
         constructor(logger) {
             this.logger = logger;
@@ -402,7 +433,7 @@
     // Automatically clicks like button when all conditions are met.
     // Prevents duplicate likes and tracks auto-liked video IDs.
     // Observes DOM for like button readiness to optimize performance.
-    
+
     class AutoLikeManager {
         constructor(settingsManager, logger) {
             this.settingsManager = settingsManager;
@@ -420,8 +451,8 @@
         restartBackgroundCheck() {
             if (this.checkTimer) clearInterval(this.checkTimer);
             const freq = Math.min(
-                CONSTANTS.MAX_CHECK_FREQUENCY, 
-                Math.max(CONSTANTS.MIN_CHECK_FREQUENCY, 
+                CONSTANTS.MAX_CHECK_FREQUENCY,
+                Math.max(CONSTANTS.MIN_CHECK_FREQUENCY,
                     this.settingsManager.get('checkFrequency') || 3000)
             );
             const throttled = throttle(() => this.checkAndLikeVideo(), Math.max(750, Math.floor(freq / 2)));
@@ -439,9 +470,9 @@
         checkAndLikeVideo() {
             if (this.isChecking) return;
             this.isChecking = true;
-            
+
             this.logger.info('Checking if video should be liked...');
-            
+
             if (this.watchThresholdReached()) {
                 this.logger.info('Watch threshold reached.');
                 if (this.settingsManager.get('autoLikeEnabled')) {
@@ -463,7 +494,7 @@
             } else {
                 this.logger.info('Watch threshold not reached.');
             }
-            
+
             this.isChecking = false;
         }
 
@@ -505,8 +536,8 @@
                 const liveBadge = document.querySelector(SELECTORS.LIVE_BADGE);
                 if (liveBadge && window.getComputedStyle(liveBadge).display !== 'none') return true;
                 return false;
-            } catch (_) { 
-                return false; 
+            } catch (_) {
+                return false;
             }
         }
 
@@ -552,7 +583,7 @@
 
         isButtonPressed(button) {
             if (!button) return false;
-            const pressed = button.classList.contains('style-default-active') || 
+            const pressed = button.classList.contains('style-default-active') ||
                           button.getAttribute('aria-pressed') === 'true';
             const toggled = button.closest('ytd-toggle-button-renderer')?.getAttribute('aria-pressed') === 'true';
             return pressed || toggled;
@@ -563,11 +594,11 @@
             if (watchFlexyElem && watchFlexyElem.hasAttribute('video-id')) {
                 return watchFlexyElem.getAttribute('video-id');
             }
-            
+
             const path = window.location.pathname;
             const shortsMatch = path.match(/^\/shorts\/([\w-]{5,})/);
             if (shortsMatch) return shortsMatch[1];
-            
+
             const urlParams = new URLSearchParams(window.location.search);
             return urlParams.get('v');
         }
@@ -1361,7 +1392,7 @@
     // Detects games using multiple methods: DOM structure, title text, aria-labels, genres.
     // Supports multiple languages (English and Spanish game section names).
     // Can be toggled on/off via settings.
-    
+
     class GameSectionManager {
         constructor(settingsManager, logger) {
             this.settingsManager = settingsManager;
@@ -1428,7 +1459,7 @@
     // Monitors DOM for playability error messages and removes them.
     // Replaces blocked player with embedded YouTube iframe player.
     // Retries detection with exponential backoff up to MAX_TRIES limit.
-    
+
     class AdBlockHandler {
         constructor(settingsManager, playerManager, logger) {
             this.settingsManager = settingsManager;
@@ -1487,7 +1518,7 @@
     // Handles user interactions (checkbox toggles, range sliders, save/cancel).
     // Updates settings values in real-time and persists to storage.
     // Provides callbacks for settings changes (logging, check frequency, etc.).
-    
+
     class UIManager {
         constructor(settingsManager, logger, callbacks) {
             this.settingsManager = settingsManager;
@@ -1496,11 +1527,11 @@
         }
 
         createSettingsMenu() {
-            GM_registerMenuCommand('YouTube Enchantments Settings', () => this.showSettingsDialog());
+            GM_registerMenuCommand('YouTube Enhancements Settings', () => this.showSettingsDialog());
         }
 
         showSettingsDialog() {
-            let dialog = document.getElementById('youtube-enchantments-settings');
+            let dialog = document.getElementById('youtube-enhancements-settings');
             if (!dialog) {
                 dialog = this.createSettingsDialog();
                 document.body.appendChild(dialog);
@@ -1509,14 +1540,14 @@
         }
 
         hideSettingsDialog() {
-            const dialog = document.getElementById('youtube-enchantments-settings');
+            const dialog = document.getElementById('youtube-enhancements-settings');
             if (dialog) {
                 dialog.style.display = 'none';
             }
         }
 
         toggleSettingsDialog() {
-            const dialog = document.getElementById('youtube-enchantments-settings');
+            const dialog = document.getElementById('youtube-enhancements-settings');
             if (dialog && dialog.style.display === 'block') {
                 this.hideSettingsDialog();
             } else {
@@ -1526,7 +1557,7 @@
 
         createSettingsDialog() {
             const wrapper = document.createElement('div');
-            wrapper.id = 'youtube-enchantments-settings';
+            wrapper.id = 'youtube-enhancements-settings';
 
             const styleEl = document.createElement('style');
             styleEl.textContent = `
@@ -1606,7 +1637,7 @@
             container.className = 'dpe-dialog';
 
             const title = document.createElement('h3');
-            title.textContent = 'YouTube Enchantments';
+            title.textContent = 'YouTube Enhancements';
             container.appendChild(title);
 
             container.appendChild(this.createToggle('autoLikeEnabled', 'Auto Like', 'Automatically like videos of subscribed channels'));
@@ -1624,14 +1655,14 @@
             const btns = document.createElement('div');
             btns.className = 'dpe-button-container';
             const saveBtn = document.createElement('button');
-            saveBtn.id = 'saveSettingsButton'; 
+            saveBtn.id = 'saveSettingsButton';
             saveBtn.className = 'dpe-button dpe-button-save';
             saveBtn.textContent = 'Save';
             const cancelBtn = document.createElement('button');
-            cancelBtn.id = 'closeSettingsButton'; 
+            cancelBtn.id = 'closeSettingsButton';
             cancelBtn.className = 'dpe-button dpe-button-cancel';
             cancelBtn.textContent = 'Cancel';
-            btns.appendChild(saveBtn); 
+            btns.appendChild(saveBtn);
             btns.appendChild(cancelBtn);
             container.appendChild(btns);
 
@@ -1643,7 +1674,7 @@
                 this.hideSettingsDialog();
             });
             cancelBtn.addEventListener('click', () => this.hideSettingsDialog());
-            
+
             wrapper.querySelectorAll('.dpe-toggle input').forEach(toggle => {
                 toggle.addEventListener('change', (e) => this.handleSettingChange(e));
             });
@@ -1683,11 +1714,11 @@
         createSlider(id, label, min, max, step, suffix) {
             const container = document.createElement('div');
             container.className = 'dpe-slider-container';
-            
+
             const labelEl = document.createElement('label');
             labelEl.setAttribute('for', id);
             labelEl.textContent = label;
-            
+
             const input = document.createElement('input');
             input.type = 'range';
             input.id = id;
@@ -1696,15 +1727,15 @@
             input.step = String(step);
             input.setAttribute('data-setting', id);
             input.value = String(this.settingsManager.get(id));
-            
+
             const valueSpan = document.createElement('span');
             valueSpan.id = `${id}Value`;
             valueSpan.textContent = `${this.settingsManager.get(id)}${suffix}`;
-            
+
             container.appendChild(labelEl);
             container.appendChild(input);
             container.appendChild(valueSpan);
-            
+
             return container;
         }
 
@@ -1712,7 +1743,7 @@
             if (e.target.dataset.setting) {
                 if (e.target.type === 'checkbox') {
                     const newValue = this.settingsManager.toggle(e.target.dataset.setting);
-                    
+
                     if (e.target.dataset.setting === 'adBlockBypassEnabled') {
                         this.logger.info(`AdBlock Ban Bypass is ${newValue ? 'enabled' : 'disabled'}`);
                     }
@@ -1732,7 +1763,7 @@
             if (e.target.type === 'range') {
                 const value = e.target.value;
                 const setting = e.target.getAttribute('data-setting');
-                
+
                 if (setting === 'watchThreshold') {
                     document.getElementById('watchThresholdValue').textContent = `${value}%`;
                     this.settingsManager.updateNumeric('watchThreshold', value);
@@ -1756,7 +1787,7 @@
     // Manages auto-scrolling functionality with PageDown/PageUp keyboard shortcuts.
     // Toggles continuous scrolling at configurable speed (pixels per interval).
     // Handles page-up to scroll to top or stop scrolling if already scrolling.
-    
+
     class ScrollManager {
         constructor(settingsManager) {
             this.settingsManager = settingsManager;
@@ -1770,7 +1801,7 @@
                 this.isScrolling = false;
             } else {
                 this.isScrolling = true;
-                this.scrollInterval = setInterval(() => 
+                this.scrollInterval = setInterval(() =>
                     window.scrollBy(0, this.settingsManager.get('scrollSpeed')), 20);
             }
         }
@@ -1803,7 +1834,7 @@
     // Redirects from /featured to /videos page on channel visits.
     // Handles both new format (@username) and legacy (/channel/ID) URLs.
     // Maintains current URL state for detecting page navigation changes.
-    
+
     class NavigationManager {
         constructor(logger) {
             this.logger = logger;
@@ -1861,13 +1892,13 @@
     // Sets up event listeners for keyboard shortcuts, page navigation, DOM changes.
     // Manages cleanup on page unload to prevent memory leaks.
     // Entry point that initializes and runs the entire application.
-    
-    class YouTubeEnchantments {
+
+    class YouTubeEnhancements {
         constructor() {
             this.logger = new Logger(true);
             this.settingsManager = new SettingsManager(this.logger);
             this.logger.setEnabled(this.settingsManager.get('loggingEnabled'));
-            
+
             this.playerManager = new PlayerManager(this.logger);
             this.autoLikeManager = new AutoLikeManager(this.settingsManager, this.logger);
             this.membersFilter = new MembersOnlyFilter();
@@ -1875,7 +1906,7 @@
             this.adBlockHandler = new AdBlockHandler(this.settingsManager, this.playerManager, this.logger);
             this.scrollManager = new ScrollManager(this.settingsManager);
             this.navigationManager = new NavigationManager(this.logger);
-            
+
             this.uiManager = new UIManager(this.settingsManager, this.logger, {
                 onCheckFrequencyChange: () => this.autoLikeManager.restartBackgroundCheck(),
                 onMembersChange: enabled => this.membersFilter.setEnabled(enabled),
@@ -1894,7 +1925,7 @@
 
         async init() {
             try {
-                this.logger.info('Initializing YouTube Enchantments');
+                this.logger.info('Initializing YouTube Enhancements');
 
                 this.uiManager.createSettingsMenu();
                 this.setupEventListeners();
@@ -1902,14 +1933,14 @@
 
                 this.autoLikeManager.startBackgroundCheck();
                 this.autoLikeManager.observeLikeButtonReady();
-                
+
                 this.gameSectionManager.start();
                 this.stopPlaylistEnhancer = startPlaylistEnhancer();
                 this.membersFilter.setEnabled(this.settingsManager.get('hideMembersOnly'));
                 this.adBlockHandler.startObserver();
 
                 this.duplicateCleanupInterval = setInterval(
-                    () => this.playerManager.removeDuplicates(), 
+                    () => this.playerManager.removeDuplicates(),
                     CONSTANTS.DUPLICATE_CHECK_INTERVAL
                 );
 
@@ -1929,7 +1960,7 @@
                 this.logger.info('Page navigation detected');
                 const newUrl = window.location.href;
                 const currentUrl = this.navigationManager.getCurrentUrl();
-                
+
                 if (newUrl !== currentUrl) {
                     this.logger.info(`URL changed: ${newUrl}`);
 
@@ -1945,7 +1976,7 @@
                         this.logger.info('Handling potential ad block error');
                         this.adBlockHandler.handleAdBlockError();
                     }
-                    
+
                     this.navigationManager.updateCurrentUrl(newUrl);
                     this.scrollManager.stop();
                     this.autoLikeManager.restartBackgroundCheck();
@@ -1957,7 +1988,7 @@
                 this.logger.info('popstate detected');
                 const newUrl = window.location.href;
                 const currentUrl = this.navigationManager.getCurrentUrl();
-                
+
                 if (newUrl !== currentUrl) {
                     this.navigationManager.updateCurrentUrl(newUrl);
                     this.scrollManager.stop();
@@ -1968,7 +1999,7 @@
 
             document.addEventListener('keydown', (event) => {
                 const tag = (event.target && event.target.tagName) ? event.target.tagName.toLowerCase() : '';
-                const isEditable = tag === 'input' || tag === 'textarea' || 
+                const isEditable = tag === 'input' || tag === 'textarea' ||
                                  (event.target && event.target.isContentEditable);
 
                 switch (event.key) {
@@ -2004,7 +2035,7 @@
                 this.membersFilter.setEnabled(false);
                 this.adBlockHandler.cleanup();
                 this.scrollManager.cleanup();
-                
+
                 if (this.duplicateCleanupInterval) {
                     clearInterval(this.duplicateCleanupInterval);
                     this.duplicateCleanupInterval = null;
@@ -2018,7 +2049,236 @@
     // ============================================================================
     // APPLICATION ENTRY POINT
     // ============================================================================
-    
-    const app = new YouTubeEnchantments();
+
+    const app = new YouTubeEnhancements();
     app.init();
 })();
+</script>
+<script>
+    const results = document.querySelector('#results');
+    const verdicts = [];
+    const record = (label, pass) => {
+        verdicts.push(`${pass ? 'PASS' : 'FAIL'} ${label}`);
+        results.textContent = verdicts.join('\n');
+    };
+    const key = key => document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    const settle = () => new Promise(resolve => setTimeout(resolve, 100));
+    const finish = () => document.dispatchEvent(new Event('yt-navigate-finish'));
+    const dialogs = () => document.querySelectorAll('#youtube-enhancements-settings');
+    const visible = wrapper => (wrapper?.querySelector('.dpe-dialog')?.getBoundingClientRect().height ?? 0) > 0;
+
+    async function runFixture() {
+        if (menuCount !== 1) throw new Error(startupError ||
+            `Userscript initialization failed. Expected one menu registration, got ${menuCount}.`);
+        // Local files can change their fragment but cannot rewrite their path.
+        const route = path => new URL(!/^https?:$/.test(location.protocol) ? '#' + path : path, location.href);
+        const watch = route('/watch?v=watch01');
+        history.replaceState(null, '', watch);
+        finish();
+
+        key('F2');
+        const dialog = dialogs()[0];
+        record('Watch opens one visible settings dialog with one menu registration',
+            dialogs().length === 1 && visible(dialog) && menuCount === 1);
+        if (!dialog) throw new Error(startupError || 'F2 did not create the settings dialog.');
+        const toggle = dialog.querySelector('[data-setting="hideMembersOnly"]');
+        const keys = [...dialog.querySelectorAll('[data-setting]')].map(input => input.dataset.setting);
+        diagnostics.textContent += '\nSettings found: ' + keys.join(', ');
+        if (!toggle) throw new Error('The loaded settings dialog has no hideMembersOnly control.');
+        if (!toggle.checked) throw new Error('The members filter started disabled with fixture defaults.');
+        key('F2');
+
+        const card = document.createElement('ytd-rich-item-renderer');
+        card.textContent = 'Members only';
+        document.body.append(card);
+        const shown = () => getComputedStyle(card).display !== 'none';
+        await settle();
+        record('Title alone stays visible', shown());
+        const badge = document.createElement('yt-badge-shape');
+        card.append(badge);
+        badge.textContent = 'Sólo para miembros';
+        await settle();
+        record('Late Spanish badge hides the slot', !shown());
+        if (shown()) {
+            diagnostics.textContent += card.hasAttribute('data-ye-members-only')
+                ? '\nThe filter marked the slot, but CSS left it visible.'
+                : '\nThe filter did not mark the new badge.';
+            if (startupError) diagnostics.textContent += '\n' + startupError;
+        }
+        badge.textContent = 'Live';
+        await settle();
+        record('Recycled public video returns', shown());
+        badge.className = 'badge-style-type-members-only';
+        await settle();
+        record('Class change hides the slot', !shown());
+        toggle.click();
+        record('Disabling restores videos', shown());
+        toggle.click();
+        record('Enabling rescans existing videos', !shown());
+
+        card.innerHTML = `<yt-lockup-view-model>
+            <h3><a title="Solo para miembros">Solo para miembros</a></h3>
+            <yt-content-metadata-view-model>
+                <span class="ytContentMetadataViewModelMetadataText">hace 3 d</span>
+                <div class="ytBadgeShapeHost"><svg><title>Estrella</title></svg>
+                    <span class="ytBadgeShapeText">Solo para miembros</span>
+                </div>
+            </yt-content-metadata-view-model>
+        </yt-lockup-view-model>`;
+        await settle();
+        record('Modern Spanish badge hides the outer grid slot', !shown());
+        card.querySelector('.ytBadgeShapeHost').remove();
+        await settle();
+        record('Spanish heading alone stays visible', shown());
+        const metadata = card.querySelector('.ytContentMetadataViewModelMetadataText');
+        metadata.firstChild.data = 'Sólo para miembros';
+        await settle();
+        record('Late membership metadata hides the slot', !shown());
+        metadata.firstChild.data = 'hace 5 d';
+        await settle();
+        record('Reused metadata restores the slot', shown());
+
+        key('PageDown');
+        await settle();
+        record('Auto-scroll runs on Watch', scrollCalls > 0);
+        history.pushState(null, '', route('/shorts/short01'));
+        finish();
+        const watchScrollCalls = scrollCalls;
+        await settle();
+        record('Watch scroll callbacks stop on Shorts', scrollCalls === watchScrollCalls);
+        key('F2');
+        record('Shorts reuses the same settings dialog', dialogs().length === 1 &&
+            dialogs()[0] === dialog && visible(dialog));
+        key('F2');
+
+        key('PageDown');
+        await settle();
+        record('Auto-scroll can start again on Shorts', scrollCalls > watchScrollCalls);
+        const back = new Promise(resolve => window.addEventListener('popstate', resolve, { once: true }));
+        history.back();
+        await back;
+        const shortsScrollCalls = scrollCalls;
+        // A subsequent finish must not mask missing popstate cleanup.
+        await settle();
+        record('Shorts scroll callbacks stop on browser Back',
+            location.href === watch.href && scrollCalls === shortsScrollCalls);
+        finish();
+        key('F2');
+        const settings = [...(dialog?.querySelectorAll('[data-setting]') ?? [])];
+        record('Back keeps one working settings dialog, menu, and set of controls',
+            dialogs().length === 1 && dialogs()[0] === dialog && visible(dialog) && menuCount === 1 &&
+            settings.length === 10 && new Set(settings.map(input => input.dataset.setting)).size === 10 &&
+            dialog.querySelectorAll('button').length === 2);
+        key('F2');
+        record('One F2 press closes the settings dialog', !visible(dialog));
+        card.innerHTML = '<a href="/@test">Canal 24</a><button aria-label="Más acciones"></button>';
+        card.querySelector('button').click();
+        const popup = document.createElement('tp-yt-iron-dropdown');
+        popup.innerHTML = `
+            <yt-contextual-sheet-layout>
+                <yt-panel-header-view-model><h2>Opciones</h2></yt-panel-header-view-model>
+                <div class="ytContextualSheetLayoutContentContainer">
+                    <toggleable-list-item-view-model>Canal 24</toggleable-list-item-view-model>
+                    <toggleable-list-item-view-model>Música</toggleable-list-item-view-model>
+                </div>
+            </yt-contextual-sheet-layout>`;
+        document.body.append(popup);
+        await settle();
+        record('Generic menu stays unchanged', !popup.querySelector('input'));
+        popup.querySelector('h2').textContent = 'Guardar en';
+        await settle();
+        const action = document.createElement('button');
+        action.setAttribute('aria-label', 'Seleccionar varias listas');
+        popup.querySelector('yt-panel-header-view-model').append(action);
+        await settle();
+        const caption = () => popup.querySelector('.ye-playlist-toggle-label');
+        record('Header shows the native action', caption()?.textContent === 'Seleccionar varias listas');
+        action.setAttribute('aria-label', 'Salir de la selección múltiple');
+        await settle();
+        record('Header updates the action without duplication',
+            caption()?.textContent === 'Salir de la selección múltiple' &&
+            popup.querySelectorAll('.ye-playlist-toggle-label').length === 1);
+        action.setAttribute('aria-label', 'Sort playlist names alphabetically');
+        let sortClicks = 0;
+        action.addEventListener('click', () => {
+            sortClicks++;
+            action.setAttribute('aria-pressed', 'true');
+        });
+        await settle();
+        const sort = popup.querySelector('.yt-playlist-search-container .ye-playlist-sort');
+        record('Sort sits beside search with a Spanish tooltip', !caption() &&
+            sort.textContent === 'A–Z' && sort.title === 'Ordenar las listas alfabéticamente' &&
+            getComputedStyle(action).display === 'none');
+        sort.click();
+        record('Sort activates once and reflects the native state',
+            sortClicks === 1 && sort.getAttribute('aria-pressed') === 'true');
+        const search = popup.querySelector('input');
+        const rows = popup.querySelectorAll('toggleable-list-item-view-model');
+        const filtered = row => getComputedStyle(row).display === 'none';
+        record('Search uses the clicked channel', search.value === 'Canal 24' &&
+            !filtered(rows[0]) && filtered(rows[1]));
+        search.value = 'musica';
+        search.dispatchEvent(new Event('input'));
+        record('Search ignores accents', filtered(rows[0]) && !filtered(rows[1]));
+        const late = rows[1].cloneNode(true);
+        late.textContent = 'Otra';
+        rows[0].after(late);
+        await settle();
+        record('Late rows respect the query', filtered(late) && search.value === 'musica');
+        late.firstChild.data = 'Música nueva';
+        await settle();
+        record('Renamed row refreshes its cached label', !filtered(late));
+        late.textContent = 'Otra';
+        late.setAttribute('aria-label', 'Musica');
+        await settle();
+        record('Updated accessible label matches', !filtered(late));
+        late.removeAttribute('aria-label');
+        await settle();
+        record('Removed accessible label invalidates cache', filtered(late));
+        popup.querySelector('.yt-playlist-search-clear').click();
+        record('Clear restores all rows', !filtered(rows[0]) && !filtered(late));
+        popup.hidden = true;
+        await settle();
+        record('Hidden dropdown releases search controls', !popup.querySelector('input') && !caption() && !action.hasAttribute('data-ye-native-sort'));
+        const form = document.createElement('yt-create-playlist-dialog-form-view-model');
+        form.innerHTML = '<textarea class="ytStandardsTextareaShapeTextarea"></textarea>';
+        document.body.append(form);
+        await settle();
+        record('New playlist inherits the channel', form.firstChild.value === 'Canal 24');
+        form.firstChild.value = 'Custom';
+        form.append(document.createElement('div'));
+        await settle();
+        record('Custom playlist name survives updates', form.firstChild.value === 'Custom');
+        form.remove();
+        popup.remove();
+        results.dataset.status = verdicts.every(line => line.startsWith('PASS')) ? 'pass' : 'fail';
+    }
+
+    function fail(error) {
+        record(error.message, false);
+        results.dataset.status = 'fail';
+    }
+
+    async function loadFixture() {
+        const script = document.createElement('script');
+        script.src = '../YouTubeEnhancements.js?fixture=' + Date.now();
+        await new Promise(resolve => {
+            script.onload = resolve;
+            script.onerror = () => {
+                startupError = 'Could not load ' + script.src;
+                resolve();
+            };
+            document.head.append(script);
+        });
+        if (!menuCount && startupError?.startsWith('Could not load ')) {
+            startupError = null;
+            const embedded = document.createElement('script');
+            embedded.textContent = document.querySelector('#bundled-userscript').textContent;
+            const version = embedded.textContent.match(/@version\s+(\S+)/)?.[1];
+            embedded.dataset.source = 'embedded YouTubeEnhancements.js v' + version;
+            document.head.append(embedded);
+        }
+        await runFixture();
+    }
+    loadFixture().catch(fail);
+</script>

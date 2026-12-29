@@ -1,5 +1,5 @@
 // ==UserScript==
-// @name         Disney Plus Enchantments
+// @name         Disney Plus Enhancements
 // @namespace    http://tampermonkey.net/
 // @version      0.6.5
 // @description  Enhancements for Disney Plus video player: auto fullscreen, skip intro, skip credits, and more.
@@ -75,8 +75,8 @@
     closeDialog(false);
 
     const dialogHTML = `
-          <div id="disneyPlusEnchantmentsDialog" class="dpe-dialog">
-              <h3>Disney Plus Enchantments</h3>
+          <div id="disneyPlusEnhancementsDialog" class="dpe-dialog">
+              <h3>Disney Plus Enhancements</h3>
               ${createToggle('enableAutoFullscreen', 'Auto Fullscreen', 'Automatically enter fullscreen mode')}
               ${createToggle('enableSkipIntro', 'Skip Intro', 'Automatically skip the intro of episodes')}
               ${createToggle('enableAutoPlayNext', 'Auto Play Next Episode', 'Automatically play the next episode')}
@@ -216,7 +216,7 @@
       `;
 
     const dialogWrapper = document.createElement('div');
-    dialogWrapper.id = 'disneyPlusEnchantmentsDialogWrapper';
+    dialogWrapper.id = 'disneyPlusEnhancementsDialogWrapper';
     dialogWrapper.innerHTML = styleSheet + dialogHTML;
     document.body.appendChild(dialogWrapper);
 
@@ -258,11 +258,11 @@
   }
 
   function closeDialog(restoreFullscreen = true) {
-    const dialogWrapper = document.getElementById('disneyPlusEnchantmentsDialogWrapper');
+    const dialogWrapper = document.getElementById('disneyPlusEnhancementsDialogWrapper');
     if (dialogWrapper) {
       dialogWrapper.remove();
     } else {
-      const dialog = document.getElementById('disneyPlusEnchantmentsDialog');
+      const dialog = document.getElementById('disneyPlusEnhancementsDialog');
       if (dialog) {
         dialog.remove();
       }
@@ -662,7 +662,7 @@
     if (currentTime - lastSkipDebugTime < 1000) return;
     lastSkipDebugTime = currentTime;
 
-    console.debug('Disney Plus Enchantments:', message, element || null);
+    console.debug('Disney Plus Enhancements:', message, element || null);
   }
 
   function isValidSkipElement(button, buttonText) {
@@ -679,7 +679,7 @@
   function enterFullscreen(bypassActivationCheck) {
     if (!document.fullscreenElement && document.fullscreenEnabled && (bypassActivationCheck || canRequestFullscreen())) {
       document.documentElement.requestFullscreen().catch(error => {
-        console.error('Disney Plus Enchantments fullscreen error:', error);
+        console.error('Disney Plus Enhancements fullscreen error:', error);
       });
     }
   }
@@ -691,7 +691,7 @@
   function exitFullscreen() {
     if (document.fullscreenElement) {
       document.exitFullscreen().catch(error => {
-        console.error('Disney Plus Enchantments fullscreen error:', error);
+        console.error('Disney Plus Enhancements fullscreen error:', error);
       });
     }
   }
@@ -763,13 +763,13 @@
     if (currentTime - lastAutoPlayDebugTime < 1000) return;
     lastAutoPlayDebugTime = currentTime;
 
-    console.log('Disney Plus Enchantments Next:', message, details || null);
+    console.log('Disney Plus Enhancements Next:', message, details || null);
   }
 
   function logAutoPlayDebugStartup() {
     if (localStorage.getItem('dpeDebugNext') !== '1') return;
 
-    console.log('Disney Plus Enchantments Next: debug active', {
+    console.log('Disney Plus Enhancements Next: debug active', {
       path: window.location.pathname,
       enableAutoPlayNext: CONFIG.enableAutoPlayNext,
       autoPlayNextDelaySeconds: getAutoPlayDelaySeconds()
@@ -798,7 +798,7 @@
         attemptAutoPlay();
       }
     } catch (error) {
-      console.error('Disney Plus Enchantments error:', error);
+      console.error('Disney Plus Enhancements error:', error);
     }
   }
 
@@ -832,7 +832,7 @@
     attemptAutoPlay();
   }, CONSTANTS.AUTOPLAY_RETRY_INTERVAL_MS);
 
-  GM_registerMenuCommand('Disney Plus Enchantments Settings', createSettingsDialog);
+  GM_registerMenuCommand('Disney Plus Enhancements Settings', createSettingsDialog);
 
   function toggleSettingsDialog() {
     if (isSettingsDialogOpen) {

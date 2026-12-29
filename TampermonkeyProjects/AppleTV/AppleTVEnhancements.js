@@ -32,7 +32,7 @@
 
     // Function to create and show the settings dialog
     function showSettingsDialog() {
-        const existingDialog = document.getElementById('AppleTVEnchantmentsDialog');
+        const existingDialog = document.getElementById('AppleTVEnhancementsDialog');
         if (existingDialog) {
             existingDialog.remove();
         }
@@ -159,8 +159,8 @@
                 `;
 
         const dialogHTML = `
-                <div id="AppleTVEnchantmentsDialog" class="dpe-dialog">
-                    <h3>Apple TV Enchantments</h3>
+                <div id="AppleTVEnhancementsDialog" class="dpe-dialog">
+                    <h3>Apple TV Enhancements</h3>
                     ${createToggle('enableSkipRecap', 'Skip Recap')}
                     ${createToggle('enableSkipIntro', 'Skip Intro')}
                     ${createToggle('enableNextEpisode', 'Play Next Episode')}
@@ -177,7 +177,7 @@
         document.body.appendChild(dialogWrapper);
         isSettingsDialogOpen = true;
 
-        const dialog = dialogWrapper.querySelector('#AppleTVEnchantmentsDialog');
+        const dialog = dialogWrapper.querySelector('#AppleTVEnhancementsDialog');
         const saveSettingsButton = dialog.querySelector('#saveSettingsButton');
         const cancelSettingsButton = dialog.querySelector('#cancelSettingsButton');
 
@@ -197,7 +197,7 @@
     }
 
     function closeSettingsDialog() {
-        const dialog = document.getElementById('AppleTVEnchantmentsDialog');
+        const dialog = document.getElementById('AppleTVEnhancementsDialog');
         if (dialog) {
             dialog.remove();
             // Exit fullscreen mode if active
@@ -325,7 +325,7 @@
     }
     startPlaybackChecks(Array.from(document.querySelectorAll('video')).find(isPlaying));
 
-    GM_registerMenuCommand('Apple TV Enchantments', showSettingsDialog);
+    GM_registerMenuCommand('Apple TV Enhancements', showSettingsDialog);
 
     let isSettingsDialogOpen = false;
 

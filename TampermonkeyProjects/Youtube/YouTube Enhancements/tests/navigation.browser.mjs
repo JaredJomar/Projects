@@ -7,7 +7,7 @@ const { fixture, script } = await syncFixture();
 const server = createServer((request, response) => {
     if (request.url === '/tests/navigation.fixture.html') {
         response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(fixture);
-    } else if (request.url.split('?')[0] === '/YouTubeEnchantments.js') {
+    } else if (request.url.split('?')[0] === '/YouTubeEnhancements.js') {
         response.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' }).end(script);
     } else {
         response.writeHead(404).end();
@@ -30,13 +30,13 @@ try {
     ]) {
         const page = await browser.newPage();
         const blocked = url.endsWith('#blocked');
-        if (blocked) await page.route('**/YouTubeEnchantments.js*', route => route.abort());
+        if (blocked) await page.route('**/YouTubeEnhancements.js*', route => route.abort());
         await page.goto(url);
         const result = page.locator('#results[data-status]');
         console.log(url, await result.textContent());
         assert.equal(await result.getAttribute('data-status'), 'pass', `Navigation failed at ${url}`);
         const diagnostics = await page.locator('#diagnostics').textContent();
-        assert.equal(diagnostics.includes('embedded YouTubeEnchantments.js'), blocked);
+        assert.equal(diagnostics.includes('embedded YouTubeEnhancements.js'), blocked);
         assert.equal(await page.locator('input[type=file]').count(), 0);
         await page.close();
     }

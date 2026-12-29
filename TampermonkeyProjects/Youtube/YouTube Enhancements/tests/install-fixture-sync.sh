@@ -3,7 +3,7 @@ set -euo pipefail
 
 cd -- "$(dirname -- "$0")"
 units="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
-name=youtube-enchantments-fixture
+name=youtube-enhancements-fixture
 lib="${XDG_DATA_HOME:-$HOME/.local/share}/$name"
 node_bin=$(node -p 'process.execPath')
 common=$(git rev-parse --path-format=absolute --git-common-dir)
@@ -16,7 +16,7 @@ install -m 644 sync-fixture.mjs watch-fixtures.mjs "$lib/"
 printf '%s\n' "$common" "${project%tests/}" "$units/$name.path" > "$lib/config"
 cat > "$units/$name.service" <<UNIT
 [Unit]
-Description=Refresh YouTube Enchantments offline fixtures
+Description=Refresh YouTube Enhancements offline fixtures
 
 [Service]
 Type=oneshot

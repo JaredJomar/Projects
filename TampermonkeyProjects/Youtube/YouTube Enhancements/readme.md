@@ -1,6 +1,6 @@
 
 ---
-# YouTube Enchantments
+# YouTube Enhancements
 
 Enhance your YouTube experience with automatic likes, channel navigation shortcuts, scroll controls, and AdBlock ban bypass—now Trusted Types compliant.
 
@@ -69,7 +69,7 @@ Access the settings panel (F2) to customize:
 
 ## Browser regression test
 
-On Linux with systemd, run `bash tests/install-fixture-sync.sh` once from the userscript directory to refresh the offline copy on save and at login. The watcher tracks the main checkout and linked Git worktrees. Each compatible fixture uses its own userscript. Removing a worktree leaves the other checkouts active. The installer copies the sync tools into the user data directory. Rerun it after modifying those tools or moving the main repository. To stop it, use `systemctl --user disable --now youtube-enchantments-fixture.path youtube-enchantments-fixture.service`.
+On Linux with systemd, run `bash tests/install-fixture-sync.sh` once from the userscript directory to refresh the offline copy on save and at login. The watcher tracks the main checkout and linked Git worktrees. Each compatible fixture uses its own userscript. Removing a worktree leaves the other checkouts active. The installer copies the sync tools into the user data directory. Rerun it after modifying those tools or moving the main repository. To stop it, use `systemctl --user disable --now youtube-enhancements-fixture.path youtube-enhancements-fixture.service`.
 
 From the `tests` directory, run `npm ci`, `npx playwright install chromium`, then `npm run test:browser`. Open `tests/navigation.fixture.html` directly to run the checks. If the browser blocks the parent directory, the fixture automatically uses its embedded copy. The browser test command refreshes that copy and verifies both paths. The fixture loads the actual userscript locally and checks Watch → Shorts → Back for lingering scroll callbacks and duplicated settings controls.
 

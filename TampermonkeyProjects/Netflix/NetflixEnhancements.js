@@ -1,5 +1,5 @@
 // ==UserScript==
-// @name         Netflix Enchantments
+// @name         Netflix Enhancements
 // @namespace    http://tampermonkey.net/
 // @version      0.4.7
 // @description  Enhancements for Netflix video player: skip intro, skip outro, and more.
@@ -35,8 +35,8 @@
 
   function createSettingsDialog() {
     const dialogHTML = `
-      <div id="netflixEnchantmentsDialog" class="dpe-dialog">
-        <h3>Netflix Enchantments</h3>
+      <div id="netflixEnhancementsDialog" class="dpe-dialog">
+        <h3>Netflix Enhancements</h3>
         ${createToggle('enableSkipRecap', 'Skip Recap', 'Automatically skip episode recaps')}
         ${createToggle('enableSkipIntro', 'Skip Intro', 'Automatically skip the intro of episodes')}
         ${createToggle('enableSkipOutro', 'Skip Outro', 'Automatically skip the outro of episodes')}
@@ -199,7 +199,7 @@
   }
 
   function closeDialog() {
-    const dialog = document.getElementById('netflixEnchantmentsDialog');
+    const dialog = document.getElementById('netflixEnhancementsDialog');
     if (dialog) {
       dialog.remove();
       if (document.fullscreenElement) {
@@ -364,12 +364,12 @@
   window.addEventListener('popstate', onNavigation);
   syncPlayer();
 
-  GM_registerMenuCommand('Netflix Enchantments Settings', createSettingsDialog);
+  GM_registerMenuCommand('Netflix Enhancements Settings', createSettingsDialog);
 
   let isSettingsDialogOpen = false;
 
   function toggleSettingsDialog() {
-    const dialog = document.getElementById('netflixEnchantmentsDialog');
+    const dialog = document.getElementById('netflixEnhancementsDialog');
     if (dialog) {
       dialog.remove();
     } else {

@@ -1,7 +1,7 @@
 {
-  "name": "youtube-enchantments-tests",
+  "name": "youtube-enhancements-tests",
   "version": "0.8.5",
-  "description": "Unit tests for YouTube Enchantments Tampermonkey script",
+  "description": "Unit tests for YouTube Enhancements Tampermonkey script",
   "private": true,
   "scripts": {
     "test": "vitest run",

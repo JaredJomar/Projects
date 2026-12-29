@@ -6,11 +6,11 @@ import { readFile, writeFile } from 'node:fs/promises';
 export async function syncFixture(fixtureUrl = new URL('./navigation.fixture.html', import.meta.url)) {
     const [template, script] = await Promise.all([
         readFile(fixtureUrl, 'utf8'),
-        readFile(new URL('../YouTubeEnchantments.js', fixtureUrl), 'utf8')
+        readFile(new URL('../YouTubeEnhancements.js', fixtureUrl), 'utf8')
     ]);
     assert.ok(script.includes('// ==/UserScript=='), 'Incomplete userscript');
     // Parse without executing the userscript before replacing the offline copy.
-    new Script(script, { filename: 'YouTubeEnchantments.js' });
+    new Script(script, { filename: 'YouTubeEnhancements.js' });
     // Preserve the surrounding test code. Even a text/plain script ends at a
     // closing script tag, so reject that sequence before embedding the source.
     const marker = '<script type="text/plain" id="bundled-userscript">\n';
