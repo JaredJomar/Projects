@@ -15,8 +15,7 @@ const CONFIG = {
         sortContainer: '.order-lst',
         pageUpButton: '.button-85',
         downloadLinks: 'a.fa-download',
-        mainContent: 'main.Main',
-        acceptRiskButton: '.btn.btn-primary.accept-risk'
+        mainContent: 'main.Main'
     },
     storage: {
         selectedOption: 'selectedOption'
@@ -53,6 +52,7 @@ const Features = {
                         const element = document.querySelector(selector);
                         if (element) {
                             console.log(`Found element with selector: ${selector}`);
+                            clearTimeout(timer);
                             obs.disconnect();
                             resolve(element);
                             return;
@@ -65,9 +65,8 @@ const Features = {
                     subtree: true
                 });
 
-                setTimeout(() => {
+                const timer = setTimeout(() => {
                     observer.disconnect();
-                    console.warn('Available selectors on page:', document.body.innerHTML);
                     reject(new Error(`None of these selectors found: ${selectorArray.join(', ')}`));
                 }, timeout);
             });
@@ -199,7 +198,7 @@ const Features = {
             if (document.querySelector(CONFIG.selectors.pageUpButton)) return;
 
             const button = Features.DOM.createElement('button', {
-                innerHTML: 'Page Up',
+                textContent: 'Page Up',
                 className: 'button-85',
                 onclick: () => window.scrollTo({ top: 0, behavior: 'smooth' })
             });
@@ -217,7 +216,7 @@ const Features = {
     // Updated Auto Sort Feature
     AutoSort: {
         execute: () => {
-            window.addEventListener('load', function () {
+            const sort = () => {
                 setTimeout(() => {
                     const sortContainer = document.querySelector(CONFIG.selectors.sortContainer);
                     if (!sortContainer) {
@@ -240,27 +239,9 @@ const Features = {
                         console.error("Ascending sort button not found");
                     }
                 }, CONFIG.delays.sort);
-            });
-        }
-    },
-
-    // Auto Accept Risk Feature
-    AutoAcceptRisk: {
-        clickButton: function () {
-            const buttons = document.querySelectorAll(CONFIG.selectors.acceptRiskButton);
-            if (buttons.length > 0) {
-                console.log(`Found ${buttons.length} accept-risk button(s), clicking...`);
-                buttons.forEach(button => {
-                    console.log(`Clicking accept-risk button with data-id: ${button.getAttribute('data-id')}`);
-                    button.click();
-                });
-            } else {
-                console.log('No accept-risk buttons found, retrying...');
-                setTimeout(Features.AutoAcceptRisk.clickButton, 500); // Retry every 500ms until button appears
-            }
-        },
-        execute: () => {
-            window.addEventListener('load', Features.AutoAcceptRisk.clickButton);
+            };
+            if (document.readyState === 'complete') sort();
+            else window.addEventListener('load', sort, { once: true });
         }
     }
 };
@@ -273,30 +254,23 @@ class AppInitializer {
 
     async init() {
         try {
-            // Execute auto-sort immediately
-            Features.AutoSort.execute();
-
-            // Execute auto accept risk feature
-            Features.AutoAcceptRisk.execute();
-
-            Features.PageNavigation.createPageUpButton();
-
-            // Try to find element with any of the selectors
-            const element = await Features.DOM.waitForElement(CONFIG.selectors.episodeList);
-            if (!element) {
-                console.warn('No matching elements found on page');
-                return;
+            if (this.initAttempts === 0) {
+                Features.PageNavigation.createPageUpButton();
+                this.setupEventListeners();
+                if (location.pathname.startsWith('/anime/')) {
+                    Features.AutoSort.execute();
+                    return;
+                }
             }
 
-            console.log('Successfully found element:', element);
+            // Try to find element with any of the selectors
+            await Features.DOM.waitForElement(CONFIG.selectors.episodeList);
             Features.OptionSelector.createCustomMenu();
             // Add auto-select after menu creation
             await Features.OptionSelector.autoSelectProvider();
-            this.setupEventListeners();
 
         } catch (error) {
             console.warn('Init error:', error);
-            console.log('Current URL:', window.location.href);
             console.log('Page state:', document.readyState);
 
             if (this.initAttempts < CONFIG.maxRetries) {

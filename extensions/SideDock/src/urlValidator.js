@@ -33,6 +33,10 @@
       throw new TypeError("Site URL must be a non-empty string.");
     }
 
+    if (/[\x00-\x1f\x7f]/.test(trimmed)) {
+      throw new TypeError("Site URL contains control characters.");
+    }
+
     const explicitProtocol = getExplicitProtocol(trimmed);
     const candidate = explicitProtocol ? trimmed : `https://${trimmed}`;
     let parsedUrl;
@@ -40,11 +44,15 @@
     try {
       parsedUrl = new URL(candidate);
     } catch (error) {
-      throw new TypeError(`Invalid site URL: ${rawUrl}`);
+      throw new TypeError("Invalid site URL.");
     }
 
     if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
       throw new TypeError(`Unsupported URL scheme: ${parsedUrl.protocol}`);
+    }
+
+    if (parsedUrl.username || parsedUrl.password) {
+      throw new TypeError("Site URLs cannot include credentials.");
     }
 
     return formatUrl(parsedUrl);

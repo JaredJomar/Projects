@@ -13,7 +13,7 @@ SideDock is a vanilla Chrome Manifest V3 extension that adds a side-panel rail f
 
 ## Requirements
 
-- Node.js for local tests.
+- Node.js 22.22.2+, 24.15.0+, or 26+ for local tests.
 - Chrome or another Chromium browser with Manifest V3 side panel support.
 
 ## Development
@@ -48,7 +48,7 @@ src/panel.js         Rail, drawer, site interactions, and settings UI
 src/siteStore.js     Storage normalization and persistence helpers
 src/navigationStrategy.js  Side panel navigation and fallback behavior
 src/urlValidator.js  Site URL validation and normalization
-tests/               Jest and jsdom coverage
+tests/               Vitest and jsdom coverage
 ```
 
 ## Notes

@@ -1,11 +1,10 @@
 {
     "manifest_version": 3,
     "name": "AnimeFLV Enhancements",
-    "version": "0.0.1",
+    "version": "0.0.2",
     "description": "Enhancements for AnimeFLV - Automatic provider selection, Page Up button and Sort Episodes Ascending",
     "permissions": [
-        "storage",
-        "clipboardWrite"
+        "storage"
     ],
     "content_scripts": [
         {

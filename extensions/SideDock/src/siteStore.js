@@ -33,7 +33,8 @@
 
     const trimmed = iconUrl.trim();
 
-    return /^(https?:|data:image\/|chrome:\/\/favicon2?\/)/i.test(trimmed);
+    if (/^https?:\/\//i.test(trimmed)) return urlValidator.isValidSiteUrl(trimmed);
+    return /^(data:image\/|chrome:\/\/favicon2?\/)/i.test(trimmed);
   }
 
   function normalizeIconUrl(iconUrl) {
@@ -108,7 +109,7 @@
 
     if (
       typeof id !== "string" ||
-      typeof url !== "string" ||
+      !urlValidator.isValidSiteUrl(url) ||
       typeof title !== "string" ||
       typeof createdAt !== "string" ||
       typeof updatedAt !== "string"
