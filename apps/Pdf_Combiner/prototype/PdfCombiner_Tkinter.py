@@ -1,4 +1,4 @@
-import PyPDF2
+import pypdf
 import tkinter as tk
 from tkinter import filedialog
 from tkinter import simpledialog
@@ -6,10 +6,10 @@ import os
 import json
 
 def combine_pdfs(pdf_list, output):
-    pdf_writer = PyPDF2.PdfWriter()
+    pdf_writer = pypdf.PdfWriter()
 
     for pdf in pdf_list:
-        pdf_reader = PyPDF2.PdfReader(pdf)
+        pdf_reader = pypdf.PdfReader(pdf)
         for page_num in range(len(pdf_reader.pages)):
             page = pdf_reader.pages[page_num]
             pdf_writer.add_page(page)
@@ -36,9 +36,9 @@ def combine():
 def split_pdf():
     pdf_file = filedialog.askopenfilename(filetypes=[('PDF Files', '*.pdf')])
     output_dir = filedialog.askdirectory()
-    pdf_reader = PyPDF2.PdfReader(pdf_file)
+    pdf_reader = pypdf.PdfReader(pdf_file)
     for page_num in range(len(pdf_reader.pages)):
-        pdf_writer = PyPDF2.PdfWriter()
+        pdf_writer = pypdf.PdfWriter()
         pdf_writer.add_page(pdf_reader.pages[page_num])
         output_filename = os.path.join(output_dir, f'page_{page_num + 1}.pdf')
         with open(output_filename, 'wb') as out:
@@ -50,8 +50,8 @@ def extract_pages():
                                    parent=root)
     pages = list(map(int, pages.split(',')))
     output_dir = filedialog.askdirectory()
-    pdf_reader = PyPDF2.PdfReader(pdf_file)
-    pdf_writer = PyPDF2.PdfWriter()
+    pdf_reader = pypdf.PdfReader(pdf_file)
+    pdf_writer = pypdf.PdfWriter()
     for page_num in pages:
         pdf_writer.add_page(pdf_reader.pages[page_num - 1])
     output_filename = os.path.join(output_dir, 'extracted_pages.pdf')

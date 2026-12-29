@@ -26,17 +26,17 @@ A lightweight userscript for quick Instagram account switching with a single but
 
 ## Configuration
 
-The script uses a simple account configuration array:
-```javascript
-const defaultAccounts = [
-    { username: "account1", displayName: "Personal" },
-    { username: "account2", displayName: "Work" },
-    { username: "account3", displayName: "Photography" }
-    // Add more accounts as needed
-];
-```
+Use Manage Accounts to add usernames and optional display names. Choose an
+account on the home page to open Instagram’s native switcher, then select the
+account there. Sign in through Instagram if prompted.
+
+The script stores names in site-local storage. On first run it removes password
+fields from saved account records on that origin. It never fills login forms.
 
 ## Version History
+
+### v0.0.3
+- Remove stored passwords and use Instagram for sign-in.
 
 ### v0.0.2
 - Distinguish a removed account, an unavailable switch control, and an Instagram sign-in or verification prompt.
@@ -60,5 +60,5 @@ const defaultAccounts = [
 <div align="center">
 <img src="https://www.google.com/s2/favicons?sz=64&domain=instagram.com" alt="Instagram Icon">
 
-**Current Version: 0.0.2**
+**Current Version: 0.0.3**
 </div>

@@ -1,14 +1,13 @@
 // ==UserScript==
 // @name         AnimeFLV Enhancements
 // @namespace    http://tampermonkey.net/
-// @version      0.2.2
+// @version      0.2.3
 // @description  Select video provider option automatically and add a Page Up button
 // @author       JJJ
 // @match        *://*.animeflv.net/anime/*
 // @match        *://*.animeflv.net/ver/*
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=animeflv.net
 // @grant        GM.addStyle
-// @grant        GM.registerMenuCommand
 // @grant        window.onurlchange
 // @run-at       document-end
 // @license      MIT

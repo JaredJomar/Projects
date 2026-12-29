@@ -669,7 +669,8 @@ class MainWindow(QMainWindow):
             self.status_bar.showMessage("Select a PDF to extract from.", 4000)
             return
         try:
-            pages = pdf_ops.parse_page_ranges(self.pages_input.text())
+            limit = self.total_pages if target == self.current_pdf_path and self.total_pages else 1_000_000
+            pages = pdf_ops.parse_page_ranges(self.pages_input.text(), max_page=limit)
         except pdf_ops.PdfOperationError as exc:
             self.status_bar.showMessage(str(exc), 5000)
             return

@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+from math import isfinite
 from typing import Tuple
 
-import fitz  # PyMuPDF
+import pymupdf as fitz  # PyMuPDF
 from PyQt6.QtCore import QSize, Qt
 from PyQt6.QtGui import QImage, QPixmap
 
@@ -39,6 +40,13 @@ def render_pdf_page(
 
             clamped_index = max(0, min(page_index, document.page_count - 1))
             page = document[clamped_index]
+            # Bound the raster before allocation, including oversized page boxes.
+            width, height = page.rect.width, page.rect.height
+            if not all(isfinite(value) and value > 0 for value in (width, height, zoom)):
+                raise PreviewError("Invalid preview dimensions")
+            zoom = min(zoom, 4096 / width, 4096 / height)
+            if target_size and not target_size.isEmpty():
+                zoom = min(zoom, 2 * target_size.width() / width, 2 * target_size.height() / height)
             matrix = fitz.Matrix(zoom, zoom)
             pix = page.get_pixmap(matrix=matrix)
             page_count = document.page_count

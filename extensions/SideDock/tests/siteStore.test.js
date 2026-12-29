@@ -26,6 +26,14 @@ describe("siteStore", () => {
     chromeMock.storage.local.clear.mockClear();
   });
 
+  test("drops credentials from favicon inputs and rejects credential-bearing sites", async () => {
+    const iconUrl = "https://person:secret@example.com/icon.png";
+    const added = await addSite({ url: "example.com", title: "Example", iconUrl });
+    expect(added.iconUrl).toBe("");
+    await expect(addSite({ url: iconUrl, title: "Private" })).rejects.toThrow(TypeError);
+    expect(await listSites()).toEqual([added]);
+  });
+
   test("starts with an empty site list", async () => {
     expect(await listSites()).toEqual([]);
   });

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ChatGPT Delete Chat Shortcut
 // @namespace    http://tampermonkey.net/
-// @version      0.0.2
+// @version      0.0.3
 // @description  Map Delete key to Ctrl+Shift+Delete for ChatGPT chat deletion
 // @author       JJJ
 // @match        https://chatgpt.com/*
@@ -47,7 +47,7 @@
     // Keyboard event handler
     const handleKeyDown = (event) => {
         // Only trigger on the initial Delete keydown.
-        if (event.repeat || (event.key !== 'Delete' && event.keyCode !== 46)) {
+        if (event.defaultPrevented || event.isComposing || event.repeat || (event.key !== 'Delete' && event.keyCode !== 46)) {
             return;
         }
 
@@ -56,17 +56,10 @@
             return;
         }
 
-        // Don't trigger if user is typing in an input field
-        const activeElement = document.activeElement;
-        if (activeElement && (
-            activeElement.tagName === 'INPUT' ||
-            activeElement.tagName === 'TEXTAREA' ||
-            activeElement.isContentEditable ||
-            activeElement.closest('[contenteditable="true"]') ||
-            activeElement.closest('[role="textbox"]')
-        )) {
-            return;
-        }
+        const editing = element => element?.isContentEditable ||
+            element?.closest?.('input, textarea, select, [role="textbox"], [role="searchbox"], [role="combobox"]');
+        if (editing(document.activeElement) || event.composedPath().some(editing) ||
+            document.querySelector('dialog[open], [aria-modal="true"]:not([aria-hidden="true"])')) return;
 
         // Prevent default delete behavior
         event.preventDefault();
@@ -76,43 +69,5 @@
         simulateCtrlShiftDelete();
     };
 
-    // Initialize the script
-    const init = () => {
-        log('Initializing ChatGPT Delete Chat Shortcut');
-
-        // Add keyboard event listener with high priority
-        document.addEventListener('keydown', handleKeyDown, true);
-
-        log('ChatGPT Delete Chat Shortcut initialized successfully');
-    };
-
-    // Wait for the page to load and initialize
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', init);
-    } else {
-        init();
-    }
-
-    // Re-initialize on navigation changes (for SPA behavior)
-    let lastUrl = location.href;
-    const observer = new MutationObserver(() => {
-        if (location.href !== lastUrl) {
-            lastUrl = location.href;
-            setTimeout(init, 500); // Shorter delay for faster response
-        }
-    });
-
-    observer.observe(document.body, {
-        childList: true,
-        subtree: true
-    });
-
-    // Expose functions for debugging (only in debug mode)
-    if (CONFIG.debugMode) {
-        window.chatGPTDeleteShortcut = {
-            simulateCtrlShiftDelete,
-            config: CONFIG
-        };
-    }
-
+    document.addEventListener('keydown', handleKeyDown, true);
 })();

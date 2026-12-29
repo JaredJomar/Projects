@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fast Search
 // @namespace    fast-search
-// @version      0.1.7
+// @version      0.1.8
 // @description  Quickly search various sites using custom shortcuts with an improved UI.
 // @author       JJJ
 // @icon         https://th.bing.com/th/id/OUG.FC606EBD21BF6D1E0D5ABF01EACD594E?rs=1&pid=ImgDetMain
@@ -11,10 +11,10 @@
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_registerMenuCommand
-// @grant        window.focus
+// @grant        GM_deleteValue
 // @run-at       document-end
-// @require      https://unpkg.com/react@17/umd/react.production.min.js
-// @require      https://unpkg.com/react-dom@17/umd/react-dom.production.min.js
+// @require      https://unpkg.com/react@17.0.2/umd/react.production.min.js
+// @require      https://unpkg.com/react-dom@17.0.2/umd/react-dom.production.min.js
 // @license      MIT
 // ==/UserScript==
 
@@ -22,6 +22,10 @@
     'use strict';
 
     if (window !== window.top) return;
+
+    if (GM_getValue('fastsearch_selected_text') !== undefined) {
+        GM_deleteValue('fastsearch_selected_text');
+    }
 
     // ===================================================
     // CONFIGURATION
@@ -707,18 +711,6 @@
             GM_registerMenuCommand("Fast Search", () => {
                 const selectedText = Utils.getSelectedText();
                 App.showBot(selectedText);
-            });
-
-            // Add context menu functionality for right-clicking on selected text
-            App.registerEventListener(document, 'mousedown', event => {
-                // Only handle right-click events
-                if (event.button === 2) {
-                    const selectedText = Utils.getSelectedText();
-                    if (selectedText) {
-                        // Store the selected text so we can use it later if the context menu command is chosen
-                        GM_setValue('fastsearch_selected_text', selectedText);
-                    }
-                }
             });
 
             // Cleanup on page unload

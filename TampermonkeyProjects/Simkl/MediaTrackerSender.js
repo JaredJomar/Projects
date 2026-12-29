@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Media Tracker Sender
 // @namespace    http://tampermonkey.net/
-// @version      0.0.6
+// @version      0.0.7
 // @description  Adds Simkl, AniList, TMDB, Peliplus, SoloLatino, and LaMovie buttons to Plex, Simkl, and streaming pages.
 // @author       JJJ
 // @match        https://simkl.com/*/*
@@ -964,22 +964,22 @@
 
             if (clickedButton && clickedButton.id === CONFIG.SIMKL_BUTTON_ID) {
                 Utils.copyToClipboard(title);
-                window.open(`${CONFIG.SIMKL_SEARCH_URL}?q=${encodeURIComponent(title)}`, '_blank');
+                window.open(`${CONFIG.SIMKL_SEARCH_URL}?q=${encodeURIComponent(title)}`, '_blank', 'noopener,noreferrer');
             } else if (clickedButton && clickedButton.id === CONFIG.ANILIST_BUTTON_ID) {
                 Utils.copyToClipboard(title);
-                window.open(`${CONFIG.ANILIST_SEARCH_URL}?search=${encodeURIComponent(title)}`, '_blank');
+                window.open(`${CONFIG.ANILIST_SEARCH_URL}?search=${encodeURIComponent(title)}`, '_blank', 'noopener,noreferrer');
             } else if (clickedButton && clickedButton.id === CONFIG.TMDB_BUTTON_ID) {
                 Utils.copyToClipboard(title);
-                window.open(`${CONFIG.TMDB_SEARCH_URL}?query=${encodeURIComponent(title)}`, '_blank');
+                window.open(`${CONFIG.TMDB_SEARCH_URL}?query=${encodeURIComponent(title)}`, '_blank', 'noopener,noreferrer');
             } else if (clickedButton && clickedButton.id === CONFIG.PELIPLUS_BUTTON_ID) {
                 Utils.copyToClipboard(title);
-                window.open(CONFIG.PELIPLUS_BASE_URL, '_blank');
+                window.open(CONFIG.PELIPLUS_BASE_URL, '_blank', 'noopener,noreferrer');
             } else if (clickedButton && clickedButton.id === CONFIG.SOLOLATINO_BUTTON_ID) {
                 Utils.copyToClipboard(title);
-                window.open(CONFIG.SOLOLATINO_BASE_URL, '_blank');
+                window.open(CONFIG.SOLOLATINO_BASE_URL, '_blank', 'noopener,noreferrer');
             } else if (clickedButton && clickedButton.id === CONFIG.LAMOVIE_BUTTON_ID) {
                 Utils.copyToClipboard(title);
-                window.open(CONFIG.LAMOVIE_BASE_URL, '_blank');
+                window.open(CONFIG.LAMOVIE_BASE_URL, '_blank', 'noopener,noreferrer');
             }
         },
 
@@ -989,7 +989,9 @@
                 this.observer = null;
             }
         }
-    };    const PeliplusHandler = {
+    };
+
+    const PeliplusHandler = {
         observer: null,
 
         /**
@@ -1063,7 +1065,7 @@
                         return;
                     }
                     Utils.copyToClipboard(title);
-                    window.open(btn.getUrl(title), '_blank');
+                    window.open(btn.getUrl(title), '_blank', 'noopener,noreferrer');
                 });
 
                 container.appendChild(button);
@@ -1078,11 +1080,16 @@
         init() {
             StyleManager.injectPeliplus();
 
+            let injectionTimer;
             const tryInject = () => {
+                clearTimeout(injectionTimer);
                 const pathParts = window.location.pathname.split('/').filter(Boolean);
                 if (pathParts.length >= 2 && (pathParts[0] === 'serie' || pathParts[0] === 'pelicula')) {
                     // Small delay to let the SPA finish rendering
-                    setTimeout(() => this.createButtonPanel(), 300);
+                    const path = window.location.pathname;
+                    injectionTimer = setTimeout(() => {
+                        if (window.location.pathname === path) this.createButtonPanel();
+                    }, 300);
                 } else {
                     // Remove panel when navigating away from a content page
                     const existing = document.getElementById(CONFIG.PELIPLUS_BUTTON_CONTAINER_ID);

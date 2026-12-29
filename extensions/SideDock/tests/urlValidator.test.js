@@ -25,3 +25,10 @@ describe("urlValidator", () => {
     expect(isValidSiteUrl("javascript:alert(1)")).toBe(false);
   });
 });
+
+test.each(["https://name:secret@example.com", "name@example.com", "https://exa\nmple.com"])(
+  "rejects ambiguous site URL %s", (url) => {
+    expect(isValidSiteUrl(url)).toBe(false);
+    expect(() => normalizeSiteUrl(url)).toThrow(TypeError);
+  }
+);

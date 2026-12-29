@@ -47,6 +47,9 @@ With Playwright and its Chromium browser installed, run `node --test Tampermonke
 
 ## Version History
 
+### v0.2.7
+- Remove the unused jQuery dependency.
+
 ### v0.2.6
 - Restored F2 when Prime Video focuses the web player or its playback controls.
 
@@ -76,5 +79,5 @@ With Playwright and its Chromium browser installed, run `node --test Tampermonke
 <div align="center">
 <img src="https://www.google.com/s2/favicons?sz=64&domain=amazon.com" alt="Prime Video Icon">
 
-**Current Version: 0.2.6**
+**Current Version: 0.2.7**
 </div>

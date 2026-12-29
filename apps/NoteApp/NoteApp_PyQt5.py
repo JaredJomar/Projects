@@ -3,6 +3,12 @@ from PyQt5.QtWidgets import QFileDialog, QMainWindow, QAction, QApplication, QSh
 from PyQt5.QtGui import QKeySequence
 from PyQt5.QtCore import Qt, QSettings
 
+if __package__:
+    from .file_operations import confirm_changes, save_text
+else:
+    from file_operations import confirm_changes, save_text
+
+
 class NoteApp(QMainWindow):
     # Initialize the application
     def __init__(self):
@@ -24,8 +30,14 @@ class NoteApp(QMainWindow):
         # Display the main window
         self.show()
     
-    # This method is called when the window is about to close
+    def _can_replace_document(self):
+        return not self.text_editor.document().isModified() or confirm_changes(self, QMessageBox)
+
     def closeEvent(self, event):
+        if not self._can_replace_document():
+            event.ignore()
+            return
+        event.accept()
         # Save the current window size and position to the settings
         self.settings.setValue("MainWindow/geometry", self.saveGeometry())
         # Save the last accessed folder to the settings
@@ -38,6 +50,7 @@ class NoteApp(QMainWindow):
         
         # Instantiate QTextEdit and add it to the main layout. This will serve as the text editor
         self.text_editor = QTextEdit()
+        self.text_editor.setAcceptRichText(False)
         main_layout.addWidget(self.text_editor)
 
         # Create a menu bar and disable the native menu bar
@@ -92,37 +105,38 @@ class NoteApp(QMainWindow):
         if folder_path:
             self.last_folder = folder_path
 
-    # This method opens a file dialog for the user to select a file to open.
-    # If a file is selected, it updates the `last_folder` attribute to the directory of the selected file,
-    # reads the content of the file, and sets the text of the text editor to the read content.
     def open_file(self):
         file_path, _ = QFileDialog.getOpenFileName(self, "Open File", self.last_folder)
-        if file_path:
-            self.last_folder = QtCore.QFileInfo(file_path).path()
-            with open(file_path, 'r') as f:
-                file_text = f.read()
-            self.text_editor.setText(file_text)
-    
-    # This method opens a file dialog for the user to select a location to save the file.
-    # If a location is selected, it saves the content of the text editor to the selected file.
-    # It also updates the `last_folder` attribute to the directory of the saved file.
-    def save_file(self):
-        file_path, _ = QFileDialog.getSaveFileName(self, "Save File", self.last_folder)
-        if file_path:
-            self.last_folder = QtCore.QFileInfo(file_path).path()
-            with open(file_path, 'w') as f:
-                f.write(self.text_editor.toPlainText())
+        if not file_path or not self._can_replace_document():
+            return
+        try:
+            with open(file_path, encoding="utf-8") as source:
+                text = source.read()
+        except (OSError, UnicodeError) as error:
+            QMessageBox.critical(self, "Error", f"Failed to open file: {error}")
+            return
+        self.text_editor.setPlainText(text)
+        self.last_folder = QtCore.QFileInfo(file_path).path()
 
-    # This method opens a file dialog for the user to select a new location to save the current file.
-    # If a location is selected, it saves the content of the text editor to the new file.
-    # It also updates the `last_folder` attribute to the directory of the newly saved file.
+    def save_file(self):
+        return self._save_with_dialog("Save File")
+
     def save_file_as(self):
-        file_path, _ = QFileDialog.getSaveFileName(self, "Save File As", self.last_folder)
-        if file_path:
-            self.last_folder = QtCore.QFileInfo(file_path).path()
-            with open(file_path, 'w') as f:
-                f.write(self.text_editor.toPlainText())
-    
+        return self._save_with_dialog("Save File As")
+
+    def _save_with_dialog(self, title):
+        file_path, _ = QFileDialog.getSaveFileName(self, title, self.last_folder)
+        if not file_path:
+            return False
+        try:
+            save_text(QtCore, file_path, self.text_editor.toPlainText())
+        except (OSError, UnicodeError) as error:
+            QMessageBox.critical(self, "Error", f"Failed to save file: {error}")
+            return False
+        self.last_folder = QtCore.QFileInfo(file_path).path()
+        self.text_editor.document().setModified(False)
+        return True
+
     # This method opens a dialog for the user to enter a text to find in the text editor.
     # If the user enters a text, it finds all occurrences of the entered text in the text editor.
     # If no occurrence is found, it shows an information message box saying "Text not found."

@@ -43,6 +43,9 @@ Set `CHROMIUM_PATH` to your Chromium or Chrome executable if `chromium` is not o
 
 ## Version History
 
+### v0.2.3
+- Drop the unused menu permission.
+
 ### v0.2.2
 - Keep provider selection, F2, and the Page Up button tied to the active episode.
 - Cancel pending selection when navigating or replacing providers, and ignore F2 in editable fields.
@@ -63,5 +66,5 @@ Set `CHROMIUM_PATH` to your Chromium or Chrome executable if `chromium` is not o
 <div align="center">
 <img src="https://www.google.com/s2/favicons?sz=64&domain=animeflv.net" alt="AnimeFLV Icon">
 
-**Current Version: 0.2.2**
+**Current Version: 0.2.3**
 </div>

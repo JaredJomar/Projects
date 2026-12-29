@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Auto Click "I'm not a robot"
 // @namespace    http://tampermonkey.net/
-// @version      0.9
+// @version      0.9.1
 // @description  Automatically clicks the "I'm not a robot" checkbox on reCaptcha V2, reCaptcha V2 callback, reCaptcha V2 Enterprise, and hCaptcha captchas
 // @author       JJJ
 // @match        *://*/*
@@ -14,13 +14,7 @@
     'use strict';
 
     // Constants for selectors and attributes
-    const CHECKBOX = "#checkbox";
     const ARIA_CHECKED = "aria-checked";
-
-    // Utility function to select a single element
-    function qSelector(selector) {
-        return document.querySelector(selector);
-    }
 
     // Utility function to check if an element is hidden
     function isHidden(el) {
@@ -32,8 +26,7 @@
         // Find the checkbox element for reCaptcha V2
         findCheckboxElement() {
             return document.querySelector('.recaptcha-checkbox-border') ||
-                document.querySelector('[role="checkbox"][aria-labelledby="recaptcha-anchor-label"]') ||
-                qSelector(CHECKBOX);
+                document.querySelector('[role="checkbox"][aria-labelledby="recaptcha-anchor-label"]');
         },
         // Solve the reCaptcha V2 by clicking the checkbox
         solve() {

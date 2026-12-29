@@ -6,6 +6,7 @@
 <button id="page">Non-editing target</button>
 <input aria-label="Input">
 <textarea aria-label="Textarea"></textarea>
+<select><option>A</option></select>
 <div contenteditable="plaintext-only" aria-label="Editor">Editable text</div>
 <div role="textbox"><span tabindex="0">Custom editor</span></div>
 <dialog>
@@ -52,6 +53,7 @@
             (target, index) => target === [document.body, document, window][index]
         ), `Expected one bubbling dispatch and one action, got ${seen.length} deliveries and ${actions} actions`);
         check(dialog.open, 'The shortcut handler should open its confirmation');
+        check(press(dialog.querySelector('button'), 'keydown') && actions === 1, 'Do not open a second dialog');
         dialog.querySelector('button').click();
         check(!dialog.open, 'Confirmation should be cancellable');
 
@@ -67,10 +69,15 @@
 
         checkIgnored(page, 'keyup', {}, 'Keyup should be left alone');
         checkIgnored(page, 'keydown', { repeat: true }, 'Auto-repeat should be left alone');
+        checkIgnored(page, 'keydown', { isComposing: true }, 'Ignore composition');
+        const host = document.body.appendChild(document.createElement('div'));
+        const input = host.attachShadow({ mode: 'open' }).appendChild(document.createElement('input'));
+        input.focus();
+        check(press(input, 'keydown', { composed: true }) && actions === 0, 'Ignore shadow editor');
         for (const modifier of ['ctrlKey', 'shiftKey', 'altKey', 'metaKey']) {
             checkIgnored(page, 'keydown', { [modifier]: true }, `Ignore ${modifier}`);
         }
-        for (const selector of ['input', 'textarea', '[contenteditable]', '[role="textbox"] span']) {
+        for (const selector of ['input', 'textarea', 'select', '[contenteditable]', '[role="textbox"] span']) {
             checkIgnored(document.querySelector(selector), 'keydown', {}, `Ignore ${selector}`);
         }
 

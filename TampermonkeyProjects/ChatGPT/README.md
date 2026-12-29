@@ -25,6 +25,9 @@ Map the Delete key to ChatGPT's Ctrl+Shift+Delete chat deletion shortcut when yo
 
 ## Version History
 
+### v0.0.3
+- Leave Delete alone during text composition, editing inside shadow roots, and modal dialogs. Keep one listener across navigation.
+
 ### v0.0.2
 - Fixes duplicate shortcut dispatches from a single Delete press
 
@@ -42,5 +45,5 @@ Map the Delete key to ChatGPT's Ctrl+Shift+Delete chat deletion shortcut when yo
 <div align="center">
 <img src="https://www.google.com/s2/favicons?sz=64&domain=chatgpt.com" alt="ChatGPT Icon">
 
-**Current Version: 0.0.2**
+**Current Version: 0.0.3**
 </div>

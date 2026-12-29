@@ -51,7 +51,7 @@ A PyQt5-based application for downloading videos, audio, and live streams from v
 ## 📥 Installation & Build
 
 ### 💿 Method 1: Using the Executable
-1. ⬇️ Download the latest [VideoDownload.exe](https://github.com/JaredJomar/Projects/raw/main/VideoDownload/VideoDownload.exe)
+1. ⬇️ Use a Windows build from the current source. The older executable checked into this repository predates the credential and HTTPS changes.
 2. 🏃 Run the application
 3. ⚙️ Go to the Settings tab
 4. 🔧 Use the installation buttons to install/update required dependencies:
@@ -66,15 +66,15 @@ A PyQt5-based application for downloading videos, audio, and live streams from v
 > winget-installed `yt-dlp` binary path by default.
 
 ### 💻 Method 2: From Source
-1. Clone the repository
+1. Clone the repository and open `apps/VideoDownload` in PowerShell.
 2. Install Python requirements:
    ```pwsh
    python -m pip install -r requirements.txt
    ```
-3. Run the application and install dependencies through the Settings tab
-4. To build with PyInstaller:
+3. Run `python main.py` and install dependencies through the Settings tab.
+4. To build `dist/VideoDownload.exe` on Windows:
      ```pwsh
-     python -m PyInstaller VideoDownloadToExecute.spec
+     python -m PyInstaller --onefile --windowed --name VideoDownload --icon icons/app_icon.ico --add-data "icons;icons" main.py
      ```
 
 ## ⚙️ Configuration
@@ -108,6 +108,11 @@ A PyQt5-based application for downloading videos, audio, and live streams from v
 3. Configure other options.
 4. Click Download.
 5. Playlists and individual links share sequential numbering (`001 -`, `002 -`, …), continuing after the highest number in the destination folder. With a YouTube API key, playlists are ordered oldest to newest; otherwise, playlist order is preserved.
+
+The optional YouTube key uses Windows Credential Manager, macOS Keychain, or
+Linux Secret Service. The app migrates an existing key on startup and removes
+the old settings entry after the vault accepts it. If the vault is unavailable,
+the app warns you and keeps new keys in memory for this session only.
 6. Existing files are matched by title, ignoring numbering and resolution. New downloads are also tracked by video ID in `.download-archive-video.txt` or `.download-archive-audio.txt` in the destination folder, so later title changes do not trigger another download. Keep these history files alongside your downloads.
 7. New downloads include an `.info.json` file containing the video ID. Keep it alongside the media file to distinguish different videos with the same title. Older files without this metadata still use title matching.
 8. Only one download batch can run at a time. The final summary lists downloaded, skipped, and failed items. Failed batches keep the input available for retrying.

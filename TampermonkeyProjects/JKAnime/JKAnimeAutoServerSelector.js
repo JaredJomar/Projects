@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         JKAnime Auto Server Selector
 // @namespace    http://tampermonkey.net/
-// @version      0.0.2
-// @description  Auto-click 'Accept and Continue' inside iframe, auto-select server, F2 settings
+// @version      0.0.3
+// @description  Dismiss a known player prompt, auto-select server, F2 settings
 // @author       JJJ
 // @match        https://jkanime.net/*/*/*
 // @match        https://jkanime.net/jkplayer/*
@@ -41,45 +41,20 @@
         });
     }
 
-    function findAcceptButton() {
-        const selectors = [
-            'button.accept-risk',
-            '.accept-risk',
-            "button[onclick*='hideMsj']"
-        ];
-
-        for (const selector of selectors) {
-            const button = document.querySelector(selector);
-            if (button instanceof HTMLElement) return button;
-        }
-
-        const button = [...document.querySelectorAll('button')].find(item => {
-            const text = item.textContent.trim().toLowerCase();
-            return text.includes('accept') || text.includes('continue');
-        });
-
-        return button instanceof HTMLElement ? button : null;
-    }
-
-    function autoClickAcceptRisk() {
-        const button = findAcceptButton();
-        if (!button || button.dataset.jkClicked === 'true') return;
-
-        button.dataset.jkClicked = 'true';
-        dispatchClick(button);
-        console.log('[JKAnime] Accept button clicked.');
-    }
-
     function startIframeAutomation() {
-        autoClickAcceptRisk();
-
-        const observer = new MutationObserver(autoClickAcceptRisk);
-        const observe = () => {
-            if (document.body) observer.observe(document.body, { childList: true, subtree: true });
-        };
-
-        observe();
-        window.setInterval(autoClickAcceptRisk, 1000);
+        function tryContinue() {
+            const controls = document.querySelectorAll("button[onclick*='hideMsj']");
+            const button = controls[0];
+            if (controls.length !== 1 || !button.getClientRects().length ||
+                button.matches(':disabled, [aria-disabled="true"], .accept-risk')) return;
+            observer.disconnect();
+            window.clearTimeout(timeout);
+            dispatchClick(button);
+        }
+        const observer = new MutationObserver(tryContinue);
+        const timeout = window.setTimeout(() => observer.disconnect(), SERVER_WAIT_MS);
+        observer.observe(document, { childList: true, subtree: true, attributes: true });
+        tryContinue();
     }
 
     function createSettingsModal() {

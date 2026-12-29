@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AniList Send to TV Time
 // @namespace    http://tampermonkey.net/
-// @version      0.0.2
+// @version      0.0.3
 // @description  Adds TV Time buttons to AniList pages and automatically pastes titles in TV Time search.
 // @author       JJJ
 // @match        https://anilist.co/*
@@ -332,11 +332,11 @@
                 sessionStorage.setItem(CONFIG.STORAGE_KEY, title);
                 // Copy title to clipboard and open TV Time search
                 Utils.copyToClipboard(title);
-                window.open(`${CONFIG.TV_TIME_SEARCH_URL}?q=${encodeURIComponent(title)}`, '_blank');
+                window.open(`${CONFIG.TV_TIME_SEARCH_URL}?q=${encodeURIComponent(title)}`, '_blank', 'noopener,noreferrer');
             } else {
                 console.error('Could not get anime title for TV Time search');
                 // Still try to open TV Time search page
-                window.open(CONFIG.TV_TIME_SEARCH_URL, '_blank');
+                window.open(CONFIG.TV_TIME_SEARCH_URL, '_blank', 'noopener,noreferrer');
             }
         },
 

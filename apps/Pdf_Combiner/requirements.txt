@@ -1,8 +1,9 @@
 PyQt6
-PyPDF2
-PyMuPDF
+pypdf>=6
+PyMuPDF>=1.24.3
 pdf2docx
 tabula-py
 python-pptx
 pdfplumber
 pandas
+XlsxWriter

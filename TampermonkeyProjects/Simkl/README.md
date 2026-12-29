@@ -24,6 +24,9 @@ Add media-tracker buttons to Plex, Simkl, AniList, and supported streaming pages
 
 ## Version History
 
+### v0.0.7
+- Isolate search tabs and cancel delayed panel creation when leaving a title.
+
 ### v0.0.6
 - Adds media-tracker buttons and floating panels to supported pages
 - Supports title copying and service search links
@@ -38,5 +41,5 @@ Add media-tracker buttons to Plex, Simkl, AniList, and supported streaming pages
 <div align="center">
 <img src="https://www.google.com/s2/favicons?sz=64&domain=simkl.com" alt="Simkl Icon">
 
-**Current Version: 0.0.6**
+**Current Version: 0.0.7**
 </div>

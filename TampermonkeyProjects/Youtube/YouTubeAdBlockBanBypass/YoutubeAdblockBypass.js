@@ -1,16 +1,14 @@
 // ==UserScript==
 // @name           YouTube AdBlock Ban Bypass
 // @namespace      http://tampermonkey.net/
-// @version        0.1.1
+// @version        0.1.2
 // @description    Bypass YouTube Adblock Ban
 // @author         JJJ
 // @match          https://www.youtube.com/*
 // @match          https://www.youtube-nocookie.com/embed/*
 // @exclude        https://www.youtube.com/*/community
 // @icon           https://www.google.com/s2/favicons?sz=64&domain=youtube.com
-// @grant          GM_getValue
-// @grant          GM_setValue
-// @grant          GM_registerMenuCommand
+// @grant          none
 // @license        MIT
 // ==/UserScript==
 

@@ -1,50 +1,23 @@
 // ==UserScript==
 // @name         InstaHop 
 // @namespace    http://tampermonkey.net/
-// @version      0.0.2
+// @version      0.0.3
 // @description  Switch Instagram accounts with improved UI + Account management (add, edit, delete)
 // @author       JJJ
 // @match        https://*.instagram.com/*
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=instagram.com
-// @grant        GM_addStyle
-// @grant        GM_setValue
-// @grant        GM_getValue
-// @grant        GM_log
+// @grant        none
 // ==/UserScript==
 
 ; (() => {
-    // Set up logging
-    const DEBUG_MODE = true;
-
-    function log(...args) {
-        if (DEBUG_MODE) {
-            console.log("[InstaHop]", ...args);
-            // Some browsers may support this in Tampermonkey
-            try {
-                GM_log("[InstaHop]", ...args);
-            } catch (e) { }
-        }
-    }
-
-    log("InstaHop initialized");
-
     // Add CSS styles
-    const GM_addStyle = (css) => {
+    const addStyle = (css) => {
         const style = document.createElement("style")
         style.textContent = css
         document.head.append(style)
     }
 
-    const GM_setValue = (key, value) => {
-        localStorage.setItem(key, JSON.stringify(value))
-    }
-
-    const GM_getValue = (key, defaultValue) => {
-        const storedValue = localStorage.getItem(key)
-        return storedValue ? JSON.parse(storedValue) : defaultValue
-    }
-
-    GM_addStyle(`
+    addStyle(`
           #instahop-ui {
               position: fixed;
               top: 70px;
@@ -308,18 +281,36 @@
           }
       `)
 
-    // Default accounts
-    const defaultAccounts = [
-        { username: "_jared0mar", displayName: "Personal", password: "password1", usePassword: true },
-        { username: "__jared__j", displayName: "JC", password: "password2", usePassword: true },
-        { username: "_kira_light", displayName: "Kira", password: "password3", usePassword: true },
-    ]
+    const accountsKey = "instahop_accounts"
 
-    const accounts = GM_getValue("instahop_accounts", defaultAccounts)
-    let editingIndex = -1 // -1 means adding new, >=0 means editing existing
+    function readStored(storage, key) {
+        try {
+            return JSON.parse(storage.getItem(key))
+        } catch {
+            return null
+        }
+    }
+
+    function loadAccounts() {
+        const stored = readStored(localStorage, accountsKey)
+        if (!Array.isArray(stored)) return []
+        // Migrate legacy entries without retaining credentials or autofill flags.
+        const names = stored.filter(entry => typeof entry?.username === "string" && entry.username.trim())
+            .map(({ username, displayName }) => ({
+                username,
+                displayName: typeof displayName === "string" && displayName.trim() ? displayName : username,
+            }))
+        if (JSON.stringify(names) !== JSON.stringify(stored)) {
+            localStorage.setItem(accountsKey, JSON.stringify(names))
+        }
+        return names
+    }
+
+    const accounts = loadAccounts()
+    let editingIndex = -1
 
     function saveAccounts() {
-        GM_setValue("instahop_accounts", accounts)
+        localStorage.setItem(accountsKey, JSON.stringify(accounts))
     }
 
     function showNotification(message) {
@@ -343,257 +334,25 @@
     }
 
     function findSwitchButton() {
-        log("Looking for switch button")
         const buttons = document.querySelectorAll('div[role="button"][tabindex="0"]')
-        log(`Found ${buttons.length} potential button candidates`)
 
         for (const btn of buttons) {
             const text = btn.textContent?.trim().toLowerCase()
-            log(`Checking button text: "${text}"`)
             if (text === "switch" || text === "cambiar") {
                 return btn
             }
         }
-        log("No switch button found")
         return null
-    }
-
-    function fillLoginForm(account) {
-        const { username } = account
-        log(`Starting login process for ${username}`)
-
-        // Function to find inputs with multiple strategies
-        const findInputs = () => {
-            // Try multiple selectors for username input
-            const userInputSelectors = [
-                'input[name="username"]',
-                '._aa4b[aria-label="Phone number, username, or email"]',
-                '._aa4b._add6._ac4d._ap35[aria-label="Phone number, username, or email"]',
-                'input[aria-label="Phone number, username, or email"]',
-                'input[autocorrect="off"][maxlength="75"]'
-            ]
-
-            // Try multiple selectors for password input  
-            const passInputSelectors = [
-                'input[name="password"]',
-                '._aa4b[aria-label="Password"]',
-                '._aa4b._add6._ac4d._ap35[aria-label="Password"]',
-                'input[aria-label="Password"]',
-                'input[type="password"]'
-            ]
-
-            // Try multiple selectors for login button
-            const loginBtnSelectors = [
-                'button[type="submit"]',
-                '._acan._acap._acas',
-                'button._acan._acap._acas',
-                'form button'
-            ]
-
-            let userInput = null
-            let passInput = null
-            let loginBtn = null
-
-            // Try each selector until we find a match
-            for (const selector of userInputSelectors) {
-                log(`Looking for username input with selector: ${selector}`)
-                userInput = document.querySelector(selector)
-                if (userInput) {
-                    log(`Found username input with selector: ${selector}`)
-                    break
-                }
-            }
-
-            for (const selector of passInputSelectors) {
-                log(`Looking for password input with selector: ${selector}`)
-                passInput = document.querySelector(selector)
-                if (passInput) {
-                    log(`Found password input with selector: ${selector}`)
-                    break
-                }
-            }
-
-            for (const selector of loginBtnSelectors) {
-                log(`Looking for login button with selector: ${selector}`)
-                loginBtn = document.querySelector(selector)
-                if (loginBtn) {
-                    log(`Found login button with selector: ${selector}`)
-                    break
-                }
-            }
-
-            return { userInput, passInput, loginBtn }
-        }
-
-        // Get the form elements
-        const { userInput, passInput, loginBtn } = findInputs()
-
-        // Debug info
-        log("Form elements search results:", {
-            userInput: userInput ? `Found: ${userInput.outerHTML.slice(0, 100)}...` : "Not found",
-            passInput: passInput ? `Found: ${passInput.outerHTML.slice(0, 100)}...` : "Not found",
-            loginBtn: loginBtn ? `Found: ${loginBtn.outerHTML.slice(0, 100)}...` : "Not found"
-        })
-
-        if (userInput && passInput) {
-            log(`Attempting to fill login form for ${username}`)
-
-            // Method 1: Direct property assignment
-            log("Method 1: Direct property assignment")
-            userInput.value = account.username
-            passInput.value = account.password
-            log(`After direct assignment - username value: "${userInput.value}", password set: ${passInput.value.length > 0}`)
-
-            // Method 2: Focus and input simulation
-            log("Method 2: Focus and input simulation")
-            userInput.focus()
-            userInput.select()
-
-            // Method 3: InputEvent simulation (modern approach)
-            log("Method 3: InputEvent simulation")
-            const inputEvent = new InputEvent('input', { bubbles: true })
-            const changeEvent = new Event('change', { bubbles: true })
-
-            // Apply to username field
-            userInput.dispatchEvent(inputEvent)
-            userInput.dispatchEvent(changeEvent)
-
-            // Apply to password field
-            passInput.focus()
-            passInput.dispatchEvent(inputEvent)
-            passInput.dispatchEvent(changeEvent)
-            log(`After events - username value: "${userInput.value}", password set: ${passInput.value.length > 0}`)
-
-            // Double-check the values were actually set
-            if (userInput.value !== account.username) {
-                log(`Username wasn't set correctly, trying execCommand method`)
-                // Try using execCommand for older browsers
-                userInput.select()
-                document.execCommand('insertText', false, account.username)
-                log(`After execCommand - username value: "${userInput.value}"`)
-            }
-
-            if (passInput.value !== account.password) {
-                log(`Password wasn't set correctly, trying execCommand method`)
-                passInput.select()
-                document.execCommand('insertText', false, account.password)
-                log(`After execCommand - password set: ${passInput.value.length > 0}`)
-            }
-
-            // Enable login button if it exists and is disabled
-            if (loginBtn) {
-                log(`Enabling login button - current disabled state: ${loginBtn.disabled}`)
-                loginBtn.disabled = false
-                loginBtn.removeAttribute('disabled')
-
-                // For React-based components, we need to manually trigger property changes
-                if ('__reactProps$' in loginBtn) {
-                    log(`Found React component properties, attempting to modify them`)
-                    const propKey = Object.keys(loginBtn).find(key => key.startsWith('__reactProps$'))
-                    if (propKey && loginBtn[propKey].disabled) {
-                        log(`Modifying React prop '${propKey}' disabled state`)
-                        loginBtn[propKey].disabled = false
-                    }
-                }
-
-                // Give it time to process events and update button state
-                setTimeout(() => {
-                    log(`Button check after delay - disabled state: ${loginBtn.disabled}`)
-                    // Check if button is still disabled
-                    if (loginBtn.disabled) {
-                        log(`Button still disabled, applying CSS forcing techniques`)
-                        showNotification("Login button is still disabled, trying alternative methods")
-
-                        // Force button to be clickable with CSS
-                        loginBtn.style.pointerEvents = "auto"
-                        loginBtn.style.opacity = "1"
-                        loginBtn.style.cursor = "pointer"
-
-                        setTimeout(() => {
-                            log(`Attempting to click button via force methods`)
-                            loginBtn.click()
-                            showNotification(`Logging in as @${account.username}...`)
-                        }, 300)
-                    } else {
-                        // Button is enabled, click it
-                        log(`Button is enabled, clicking normally`)
-                        loginBtn.click()
-                        showNotification(`Logging in as @${account.username}...`)
-                    }
-                }, 500)
-            } else {
-                log(`Login button not found after input fill`)
-                showNotification("Login button not found")
-            }
-        } else {
-            log(`Standard input selectors failed, trying alternative approaches`)
-            // If we can't find the inputs, try another approach
-            try {
-                // Maybe it's in a different form structure - try looking within a form
-                const form = document.querySelector('form')
-                if (form) {
-                    log(`Found a form element, examining contents`)
-                    const inputs = form.querySelectorAll('input')
-                    const buttons = form.querySelectorAll('button')
-
-                    log(`Form contains ${inputs.length} inputs and ${buttons.length} buttons`)
-
-                    if (inputs.length >= 2 && buttons.length > 0) {
-                        log(`Using fallback approach with first 2 inputs in form`)
-                        // Assume first input is username, second is password
-                        const userInput = inputs[0]
-                        const passInput = inputs[1]
-                        const submitBtn = Array.from(buttons).find(btn =>
-                            btn.type === "submit" ||
-                            btn.textContent.toLowerCase().includes("log in") ||
-                            btn.textContent.toLowerCase().includes("login")
-                        )
-
-                        log(`Fallback - First input: ${userInput.outerHTML.slice(0, 100)}`)
-                        log(`Fallback - Second input: ${passInput.outerHTML.slice(0, 100)}`)
-                        if (submitBtn) {
-                            log(`Fallback - Found submit button: ${submitBtn.outerHTML.slice(0, 100)}`)
-                        }
-
-                        userInput.value = account.username
-                        passInput.value = account.password
-
-                            // Trigger events
-                            ;["input", "change", "focus", "blur"].forEach(evt => {
-                                userInput.dispatchEvent(new Event(evt, { bubbles: true }))
-                                passInput.dispatchEvent(new Event(evt, { bubbles: true }))
-                            })
-
-                        if (submitBtn) {
-                            submitBtn.disabled = false
-                            submitBtn.removeAttribute('disabled')
-                            setTimeout(() => {
-                                log(`Clicking submit button with fallback approach`)
-                                submitBtn.click()
-                                showNotification(`Attempting login as @${account.username}...`)
-                            }, 500)
-                            return
-                        }
-                    }
-                } else {
-                    log(`No form element found for fallback approach`)
-                }
-
-                log(`All login form detection strategies failed`)
-                showNotification("Couldn't find login form elements")
-            } catch (error) {
-                log(`Error during login attempt:`, error)
-                console.error("InstaHop: Error during login attempt:", error)
-                showNotification("Error attempting to login")
-            }
-        }
     }
 
     const switchKey = "instahop_switch"
     const switchWindowMs = 30_000
 
     function pendingSwitch() {
-        return JSON.parse(sessionStorage.getItem(switchKey))
+        const attempt = readStored(sessionStorage, switchKey)
+        if (typeof attempt?.username !== "string" || !Number.isFinite(attempt.started) ||
+            !["home", "native", "blocked"].includes(attempt.phase)) return null
+        return attempt
     }
 
     function isRecentSwitch(attempt) {
@@ -637,8 +396,7 @@
         const notice = sessionNotice(path)
         let pending = pendingSwitch()
         if (clearRecoveredSwitch(pending, path)) pending = null
-        if (pending?.phase === "blocked" || (notice && (!path.startsWith("/accounts/login") ||
-            !account.usePassword || (pending && pending.phase !== "login")))) {
+        if (pending?.phase === "blocked" || notice) {
             showNotification(notice || "Finish signing in to Instagram before you switch accounts.")
             return
         }
@@ -647,10 +405,7 @@
             return
         }
 
-        if (notice) {
-            recordSwitch(username, "login")
-            fillLoginForm(account)
-        } else if (path === "/") {
+        if (path === "/") {
             if (getCurrentUsername()?.toLowerCase() === username.toLowerCase()) {
                 showNotification(`Already @${username}`)
                 return
@@ -753,7 +508,6 @@
                 editingIndex = index
                 document.getElementById("acc-username").value = acc.username
                 document.getElementById("acc-display").value = acc.displayName
-                document.getElementById("acc-password").value = acc.password
                 document.getElementById("instahop-form-title").textContent = "Edit Account"
                 document.getElementById("instahop-save-btn").textContent = "Update"
             }
@@ -828,28 +582,6 @@
 
         form.appendChild(displayGroup)
 
-        // Password input
-        const passwordGroup = document.createElement("div")
-        passwordGroup.className = "instahop-input-group"
-
-        const passwordIcon = document.createElement("div")
-        passwordIcon.className = "instahop-input-icon"
-        passwordIcon.appendChild(
-            createSVGIcon(
-                "M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z",
-            ),
-        )
-        passwordGroup.appendChild(passwordIcon)
-
-        const passwordInput = document.createElement("input")
-        passwordInput.id = "acc-password"
-        passwordInput.className = "instahop-input"
-        passwordInput.type = "password"
-        passwordInput.placeholder = "Password"
-        passwordGroup.appendChild(passwordInput)
-
-        form.appendChild(passwordGroup)
-
         modal.appendChild(form)
 
         // Create footer with buttons
@@ -866,10 +598,9 @@
         saveButton.onclick = () => {
             const username = document.getElementById("acc-username").value.trim()
             const displayName = document.getElementById("acc-display").value.trim()
-            const password = document.getElementById("acc-password").value
 
-            if (!username || !password) {
-                alert("Username and password are required.")
+            if (!username) {
+                alert("Username is required.")
                 return
             }
 
@@ -878,8 +609,6 @@
                 accounts[editingIndex] = {
                     username,
                     displayName: displayName || username,
-                    password,
-                    usePassword: true,
                 }
                 showNotification("Account updated")
             } else {
@@ -887,8 +616,6 @@
                 accounts.push({
                     username,
                     displayName: displayName || username,
-                    password,
-                    usePassword: true,
                 })
                 showNotification("Account added")
             }

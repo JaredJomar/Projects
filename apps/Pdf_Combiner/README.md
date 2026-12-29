@@ -34,8 +34,8 @@ Pdf_Combiner/
 ## Requirements
 - Python 3.10+
 - PyQt6
-- PyPDF2
-- PyMuPDF (fitz)
+- pypdf
+- PyMuPDF
 - pdf2docx
 - tabula-py (requires Java for Excel export)
 - pdfplumber
@@ -49,7 +49,7 @@ pip install -r requirements.txt
 ## Running the App
 From the project:
 ```bash
-python -u pdf_combiner\main.py
+python -m pdf_combiner
 ```
 
 Other options:
@@ -63,7 +63,9 @@ Other options:
 5. The preview pane shows the active PDF with quick page navigation; resizing updates the preview automatically.
 
 ### Conversion Notes
-- Excel conversion uses `tabula-py` and needs a Java runtime available on your PATH.
+- Existing files and split folders are preserved. Repeated exports add a number to the output name.
+- Excel treats extracted strings as text, including formula-like text and URLs.
+- Excel conversion uses `tabula-py` and `XlsxWriter` and needs a Java runtime available on your PATH.
 - Outputs receive descriptive suffixes such as `_compressed`, `_rotated`, or keep the original stem for conversions.
 
 ## Prototype UI

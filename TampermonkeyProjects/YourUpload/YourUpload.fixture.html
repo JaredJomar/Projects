@@ -54,6 +54,13 @@
     }
 
     const tests = {
+        'final links must use HTTPS and omit credentials'() {
+            for (const href of ['http://example.org/file', 'https://name@example.org/file', 'data:text/plain,test']) {
+                const timer = fixture('/download?id=fixture', `<a id="download" href="${href}">Download</a>`);
+                timer.tick();
+                expect(clicks, []);
+            }
+        },
         'watch selects the same-site download link ahead of lookalikes'() {
             const timer = fixture('/watch/fixture',
                 wrong + '<a class="btn btn-success" id="external" href="https://invalid.example/download">Other site</a>' +

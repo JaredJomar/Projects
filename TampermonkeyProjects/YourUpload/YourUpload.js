@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name        YourUpload Auto Downloader
 // @namespace    http://tampermonkey.net/
-// @version      0.0.2
+// @version      0.0.3
 // @description  Automatically clicks the download button on YourUpload and subsequent page
 // @author       JJJ      
 // @match        https://www.yourupload.com/watch/*
@@ -51,6 +51,7 @@
 
         const buttons = [...document.querySelectorAll(selector)].filter(button =>
             !button.matches(':disabled, [aria-disabled="true"]') &&
+            (!button.matches('a') || (button.protocol === 'https:' && !button.username && !button.password)) &&
             (!isWatch || (button.origin === page.origin && DOWNLOAD_ROUTE.test(button.pathname)))
         );
         if (buttons.length === 1) {
@@ -67,7 +68,6 @@
     }
 
     function autoDownload() {
-        console.log('Running YourUpload Auto Downloader on: ' + page.href);
         timer = setTimeout(attemptClick, 1000);
     }
 

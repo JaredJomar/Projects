@@ -119,3 +119,48 @@ test('retry persists an unresolved channel even when a failed manual toggle matc
     assert.equal(f.attempts(), 3);
     assert.equal(f.persisted(), 1);
 });
+
+function storageFixture(data = new Map()) {
+    const context = {
+        localStorage: {
+            getItem: key => data.get(key) ?? null,
+            setItem: (key, value) => data.set(key, value)
+        },
+        console: { error() {}, warn() {} },
+        URL, location: { href: 'https://fixture.invalid/' }
+    };
+    runInNewContext(source.replace('    App.init();',
+        '    globalThis.script = { AppState, Storage, Config };'), context);
+    return { ...context.script, data, localStorage: context.localStorage };
+}
+
+test('stored and exported data omit credentials while the current session stays connected', () => {
+    const { AppState, Storage, Config, data } = storageFixture();
+    const old = { channels: { a: { title: 'A', enabled: true } },
+        auth: { accessToken: 'old-secret', isConnected: true, lastSyncAt: 23 } };
+    data.set(Config.storageKey, JSON.stringify(old));
+    data.set('ytsvm_data_v013', JSON.stringify(old));
+    Storage.load();
+    assert.equal(AppState.auth.accessToken, '');
+    assert.equal(AppState.auth.isConnected, false);
+    assert.equal(AppState.auth.lastSyncAt, 23);
+    assert.equal(AppState.channels.a.enabled, true);
+    for (const value of data.values()) assert.doesNotMatch(value, /old-secret/);
+    Object.assign(AppState.auth, { accessToken: 'session-secret', isConnected: true });
+    Storage.save(true);
+    assert.doesNotMatch(data.get(Config.storageKey), /session-secret/);
+    assert.doesNotMatch(JSON.stringify(Storage.exportData()), /session-secret/);
+    assert.equal(AppState.auth.accessToken, 'session-secret');
+});
+
+test('invalid imports and failed writes leave existing channel preferences intact', () => {
+    const { AppState, Storage, localStorage } = storageFixture();
+    const original = AppState.channels;
+    for (const channels of [null, [], { a: { title: 1 } }, { a: { key: '__proto__', title: 'A' } }]) {
+        assert.throws(() => Storage.importData({ channels }));
+        assert.equal(AppState.channels, original);
+    }
+    localStorage.setItem = () => { throw new Error('quota'); };
+    assert.throws(() => Storage.importData({ channels: { b: { title: 'B' } } }), /quota/);
+    assert.equal(AppState.channels, original);
+});

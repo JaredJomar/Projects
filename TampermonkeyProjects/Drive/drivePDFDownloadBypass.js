@@ -1,12 +1,12 @@
 // ==UserScript==
 // @name         Drive PDF Download Bypass
 // @namespace    http://tampermonkey.net/
-// @version      0.1.1
+// @version      0.1.2
 // @description  PDF download bypass for Google Drive files automatically scrolling and capturing images to generate a PDF file for download.
 // @match        https://drive.google.com/file/d/*
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=google.com
 // @grant        GM_registerMenuCommand
-// @require      https://unpkg.com/jspdf@latest/dist/jspdf.umd.min.js
+// @require      https://unpkg.com/jspdf@4.2.1/dist/jspdf.umd.min.js
 // @license      MIT
 // ==/UserScript==
 

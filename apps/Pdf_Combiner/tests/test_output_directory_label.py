@@ -139,7 +139,7 @@ def test_label_width_change_recomputes_text_without_touching_state(qapp, isolate
     metrics = label.fontMetrics()
 
     # Narrower geometry -> the label's Resize event re-elides synchronously
-    label.resize(240, label.height())
+    label.resize(label.width() // 2, label.height())
     narrow_text = label.text()
     assert narrow_text != wide_text
     assert "…" in narrow_text
