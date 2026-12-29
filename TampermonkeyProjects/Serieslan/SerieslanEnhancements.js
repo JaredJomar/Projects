@@ -1,8 +1,10 @@
 // ==UserScript==
 // @name         Serieslan Enhancements
+// @name:es      Serieslan Enhancements - Selector automático de servidor
 // @namespace    http://tampermonkey.net/
-// @version      0.0.2
+// @version      0.0.3
 // @description  Select video provider option automatically and change the background color of the page to improve visibility and reduce eye strain
+// @description:es Selecciona automáticamente el servidor de video y cambia el color de fondo para mejorar la visibilidad
 // @author       JJJ
 // @match        https://serieslan.com/*
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=serieslan.com

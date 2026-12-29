@@ -1,8 +1,10 @@
 // ==UserScript==
 // @name         AnimeFLV Enhancements
+// @name:es      AnimeFLV Enhancements - Selector automático de servidor
 // @namespace    http://tampermonkey.net/
-// @version      0.2.3
+// @version      0.2.4
 // @description  Select video provider option automatically and add a Page Up button
+// @description:es Selecciona automáticamente el servidor de video y añade un botón para subir al inicio
 // @author       JJJ
 // @match        *://*.animeflv.net/anime/*
 // @match        *://*.animeflv.net/ver/*
