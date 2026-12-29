@@ -1,11 +1,13 @@
 import json
 import os
+import ssl
 import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
 
 from src.download_thread import DownloadThread
 from src.main_window import MainWindow
+from src.helpers import find_executable
 
 
 class DownloadSafetyTests(unittest.TestCase):
@@ -14,6 +16,41 @@ class DownloadSafetyTests(unittest.TestCase):
         self.addCleanup(self.folder.cleanup)
         self.thread = DownloadThread('https://youtube.com/watch?v=test', self.folder.name,
                                      'ffmpeg', 'yt-dlp', 'video with audio', '1080')
+
+    def test_playlist_request_verifies_tls_and_keeps_key_out_of_url(self):
+        self.thread.youtube_api_key = "test-key"
+        with patch("urllib.request.urlopen") as connect:
+            connect.return_value.__enter__.return_value.read.return_value = b'{"items":[]}'
+            self.assertEqual(self.thread.fetch_youtube_playlist_items("PL123"), [])
+        request = connect.call_args.args[0]
+        self.assertNotIn("test-key", request.full_url)
+        self.assertIn("test-key", request.unredirected_hdrs.values())
+        options = connect.call_args.kwargs
+        self.assertTrue(options["context"].check_hostname)
+        self.assertEqual(options["context"].verify_mode, ssl.CERT_REQUIRED)
+        self.assertGreater(options["timeout"], 0)
+
+    def test_tls_setup_failure_stops_request(self):
+        with patch("ssl.create_default_context", side_effect=OSError("no trust store")), \
+                patch("urllib.request.urlopen") as connect:
+            with self.assertRaises(OSError):
+                self.thread.fetch_youtube_playlist_items("PL123")
+            connect.assert_not_called()
+
+    def test_service_names_in_paths_do_not_select_youtube_options(self):
+        self.thread.browser_cookies = "Firefox"
+        for url in ("https://notyoutube.com/playlist?list=x", "https://example.org/youtube.com?list=x"):
+            self.assertFalse(self.thread.is_youtube_playlist(url))
+            command = self.thread.construct_command(url)
+            self.assertNotIn("--cookies-from-browser", command)
+            self.assertNotIn("--no-check-certificates", command)
+        self.assertTrue(self.thread.is_youtube_playlist("https://m.youtube.com/watch?list=x"))
+
+    def test_discovery_skips_relative_path_entries(self):
+        with patch("os.get_exec_path", return_value=[".", "", "bin"]), \
+                patch("src.helpers.shutil.which") as which:
+            self.assertIsNone(find_executable("unknown-test-tool"))
+            which.assert_not_called()
 
     def test_construct_command_preserves_unrelated_temporary_files(self):
         for extension in ('tmp', 'temp', 'part'):
@@ -125,3 +162,36 @@ class DownloadSafetyTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class WindowsToolTests(unittest.TestCase):
+    def test_install_and_upgrade_use_the_resolved_winget_executable(self):
+        from src.settings_window import InstallationWorker
+
+        worker = InstallationWorker("ffmpeg")
+        winget = r"C:\Program Files\WindowsApps\winget.exe"
+        tool = r"C:\Program Files\ffmpeg\ffmpeg.exe"
+        for action in ("install", "upgrade"):
+            with self.subTest(action=action), patch(
+                "src.settings_window.find_executable", return_value=winget
+            ), patch.object(worker, "_locate_after_winget",
+                            side_effect=["" if action == "install" else tool, tool]), patch.object(
+                worker, "_run_with_progress", return_value=(0, "")
+            ) as run:
+                worker._install_dependency(**worker.dependency_configs["ffmpeg"])
+                self.assertEqual(run.call_args.args[0][:2], [winget, action])
+                self.assertTrue(worker.success)
+
+    def test_windows_subprocess_flags_are_not_used_on_other_platforms(self):
+        from src import helpers
+
+        with patch.object(helpers, "os") as platform, patch.object(helpers, "subprocess") as process:
+            platform.name = "posix"
+            self.assertEqual(helpers.get_subprocess_no_window_kwargs(), {})
+            platform.name = "nt"
+            process.CREATE_NO_WINDOW = 0x08000000
+            process.STARTF_USESHOWWINDOW = 1
+            process.STARTUPINFO.return_value.dwFlags = 0
+            options = helpers.get_subprocess_no_window_kwargs()
+            self.assertEqual(options["creationflags"], process.CREATE_NO_WINDOW)
+            self.assertEqual(options["startupinfo"].dwFlags, process.STARTF_USESHOWWINDOW)

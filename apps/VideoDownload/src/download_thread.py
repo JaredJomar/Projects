@@ -6,6 +6,8 @@ import psutil
 import shutil
 import sys
 import json
+from urllib.parse import parse_qs, urlsplit
+from .helpers import get_subprocess_no_window_kwargs
 from yt_dlp.utils import sanitize_filename
 from PyQt5.QtCore import QThread, pyqtSignal
 
@@ -66,7 +68,7 @@ class DownloadThread(QThread):
                     continue
                 except Exception as e:
                     # Fallback to normal handling on any API failure
-                    self.download_output.emit(f"⚠️ Playlist API fallback: {str(e)}")
+                    self.download_output.emit(f"⚠️ Playlist API fallback: {type(e).__name__}")
 
             if not url.strip():
                 continue
@@ -109,54 +111,36 @@ class DownloadThread(QThread):
         return path
 
     # ------------- YouTube Playlist Helpers -------------
+    @staticmethod
+    def _host_matches(url, *domains):
+        try:
+            parsed = urlsplit(url if '://' in url else 'https://' + url)
+            host = (parsed.hostname or '').rstrip('.')
+        except ValueError:
+            return False
+        return parsed.scheme in ('https', 'http') and any(
+            host == domain or host.endswith('.' + domain) for domain in domains
+        )
+
     def is_youtube_playlist(self, url: str) -> bool:
-        u = url.lower()
-        return ("youtube.com/playlist" in u or "list=" in u) and ("youtube.com" in u or "youtu.be" in u)
+        return self._host_matches(url, 'youtube.com', 'youtu.be') and bool(self._extract_playlist_id(url))
 
     def _extract_playlist_id(self, url: str) -> str:
-        try:
-            from urllib.parse import urlparse, parse_qs
-            parsed = urlparse(url)
-            qs = parse_qs(parsed.query)
-            if 'list' in qs:
-                return qs['list'][0]
-        except Exception:
-            pass
-        # Fallback: simple regex
-        m = re.search(r'[?&]list=([A-Za-z0-9_-]+)', url)
-        return m.group(1) if m else ""
+        return parse_qs(urlsplit(url).query).get('list', [''])[0]
 
     def fetch_youtube_playlist_items(self, playlist_id: str):
-        """Fetch playlist items using YouTube Data API v3 and order by actual upload date (older -> newest).
-
-        In frozen executables, SSL certificate bundles may be missing. We try to use certifi if available
-        and gracefully fall back to an unverified SSL context to preserve functionality.
-        """
-        import json
+        """Fetch playlist items in upload order with verified HTTPS."""
         import ssl
-        from urllib.request import urlopen
+        from urllib.request import Request, urlopen
         from urllib.parse import urlencode
         from datetime import datetime
 
+        context = ssl.create_default_context()
+
         def _urlopen(url: str):
-            ctx = None
-            try:
-                # Prefer verified context using certifi if present
-                try:
-                    import certifi  # type: ignore
-                    ctx = ssl.create_default_context(cafile=certifi.where())
-                except Exception:
-                    # Fallback to default context which may use system store
-                    ctx = ssl.create_default_context()
-            except Exception:
-                # Last resort: unverified context (avoid breaking functionality in frozen builds)
-                try:
-                    ctx = ssl._create_unverified_context()
-                except Exception:
-                    ctx = None
-            if ctx is not None:
-                return urlopen(url, context=ctx)
-            return urlopen(url)
+            request = Request(url)
+            request.add_unredirected_header("X-Goog-Api-Key", self.youtube_api_key)
+            return urlopen(request, context=context, timeout=30)
 
         items = []
         page_token = None
@@ -168,7 +152,6 @@ class DownloadThread(QThread):
                 'part': 'snippet',
                 'maxResults': 50,
                 'playlistId': playlist_id,
-                'key': self.youtube_api_key,
             }
             if page_token:
                 params['pageToken'] = page_token
@@ -198,7 +181,6 @@ class DownloadThread(QThread):
             params = {
                 'part': 'snippet',  # snippet.publishedAt is the upload date
                 'id': ','.join(batch),
-                'key': self.youtube_api_key,
                 'maxResults': 50,
             }
             url = f"https://www.googleapis.com/youtube/v3/videos?{urlencode(params)}"
@@ -327,7 +309,6 @@ class DownloadThread(QThread):
                    '--dump-single-json', '--skip-download', '--no-warnings', url]
         if self.browser_cookies != 'None' and not self.cookies_failed:
             command.extend(['--cookies-from-browser', self.browser_cookies.lower()])
-        from .helpers import get_subprocess_no_window_kwargs
         data = json.loads(subprocess.check_output(
             command, encoding='utf-8', timeout=60,
             **get_subprocess_no_window_kwargs()))
@@ -401,7 +382,6 @@ class DownloadThread(QThread):
         base_command = [
             self._normalized_yt_dlp_path,    # Path to yt-dlp executable
             "--no-cache-dir",                # Don't cache downloaded data (saves disk space)
-            "--no-check-certificates",       # Skip SSL certificate verification for problematic sites
             "--add-metadata",                # Embed metadata into downloaded files
             "--write-info-json",             # Keep video IDs alongside files for reliable duplicate checks
             "-o", output_template,           # Set output filename template
@@ -427,7 +407,7 @@ class DownloadThread(QThread):
                 use_cookies = self.browser_cookies != "None"
             else:
                 if self.browser_cookies != "None":
-                    if "youtube.com" in url.lower() or "private" in url.lower():
+                    if self._host_matches(url, 'youtube.com', 'youtu.be'):
                         use_cookies = True
         
         if use_cookies:
@@ -437,7 +417,7 @@ class DownloadThread(QThread):
                 self.download_output.emit(f"🍪 Using cookies from {self.browser_cookies} browser")
         
         # Add specific parameters for different platforms
-        if 'youtube.com' in url.lower():
+        if self._host_matches(url, 'youtube.com', 'youtu.be'):
             # --live-from-start only for live: moved below
             # Add safer audio handling to avoid "Function not implemented" errors
             base_command.extend([
@@ -452,7 +432,7 @@ class DownloadThread(QThread):
                 base_command.append("--live-from-start")
                 self.download_output.emit("🔴 YouTube live stream detected - Using enhanced audio processing")
                 base_command.extend(["--hls-use-mpegts"])
-        elif 'twitch.tv' in url.lower():
+        elif self._host_matches(url, 'twitch.tv'):
             # Common Twitch parameters for both live and VOD
             base_command.extend([
                 "--wait-for-video", "5",  # Wait up to 5 seconds for live stream
@@ -544,7 +524,7 @@ class DownloadThread(QThread):
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 universal_newlines=True,
-                creationflags=subprocess.CREATE_NO_WINDOW,
+                **get_subprocess_no_window_kwargs(),
                 encoding='utf-8',
                 errors='replace'  # Handle encoding errors gracefully
             )

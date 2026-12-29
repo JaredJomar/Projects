@@ -1,3 +1,7 @@
 @echo off
-cd /d %~dp0
-start pythonw pdf_combiner/main.py
+setlocal DisableDelayedExpansion
+pushd "%~dp0" || exit /b 1
+start "" pythonw -m pdf_combiner
+set "result=%errorlevel%"
+popd
+exit /b %result%

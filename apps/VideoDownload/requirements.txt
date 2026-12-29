@@ -2,5 +2,6 @@ PyQt5
 PyQt5-sip
 psutil
 yt-dlp
-pyinstaller
+pyinstaller>=6
 browser-cookie3
+keyring>=25

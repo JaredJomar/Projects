@@ -44,7 +44,7 @@ def temp_dir() -> Path:
 
 def _create_single_page_pdf(path: Path) -> None:
     """Create a single-page PDF using PyMuPDF."""
-    import fitz
+    import pymupdf as fitz
     doc = fitz.open()
     page = doc.new_page(width=595, height=842)  # A4 size
     page.insert_text((100, 100), f"Test PDF: {path.name}", fontsize=24)
@@ -64,7 +64,7 @@ class TestSyntheticPDFMerge:
         _create_single_page_pdf(pdf2)
 
         # Verify input PDFs have 1 page each
-        import fitz
+        import pymupdf as fitz
         doc1 = fitz.open(str(pdf1))
         assert doc1.page_count == 1, f"pdf1 should have 1 page, got {doc1.page_count}"
         doc1.close()
@@ -113,3 +113,25 @@ class TestSyntheticPDFMerge:
         assert runner.in_flight_count == 0, "in-flight workers must be empty after merge"
 
         # Cleanup is handled by temp_dir fixture
+
+def test_preview_bounds_raster_before_rendering(qapp, temp_dir, monkeypatch):
+    from PyQt6.QtCore import QSize
+    import pymupdf
+    from pdf_combiner.ui.preview import render_pdf_page
+
+    path = temp_dir / "large.pdf"
+    with pymupdf.open() as doc:
+        doc.new_page(width=12000, height=8000)
+        doc.save(path)
+
+    original = pymupdf.Page.get_pixmap
+
+    def bounded(page, *, matrix):
+        assert (page.rect * matrix).width <= 640
+        return original(page, matrix=matrix)
+
+    monkeypatch.setattr(pymupdf.Page, "get_pixmap", bounded)
+    preview, count = render_pdf_page(str(path), target_size=QSize(320, 240))
+    assert count == 1
+    assert not preview.isNull()
+    assert preview.width() <= 320 and preview.height() <= 240

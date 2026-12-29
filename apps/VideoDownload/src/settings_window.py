@@ -14,6 +14,7 @@ from PyQt5.QtWidgets import (
     QProgressBar,
 )
 from PyQt5.QtCore import QSettings, pyqtSignal, QThread
+from .credentials import load_api_key, store_api_key
 from .helpers import (
     find_executable,
     check_and_update_path,
@@ -32,7 +33,6 @@ from .constants import (
 import os
 import sys
 import subprocess
-import shutil
 import time
 
 
@@ -173,32 +173,21 @@ class InstallationWorker(QThread):
 
     def _locate_after_winget(self, check_cmd: str, package_id: str) -> str:
         """Try multiple strategies to resolve the final executable path after an install/upgrade."""
-        # 1) Normal PATH/where discovery
-        p = find_executable(check_cmd)
-        if p:
-            return p
-        # 2) WinGet-managed locations/shims
-        p = find_with_winget(package_id, check_cmd)
-        if p:
-            return p
-        # 3) Fallback to system which
-        return shutil.which(check_cmd) or ""
+        return find_with_winget(package_id, check_cmd) or ""
 
     def _install_dependency(self, name, check_cmd, install_cmd, upgrade_cmd, package_id, extra_checks=None):
         """Generic method to install or update a dependency"""
         self.installation_progress.emit(f"Checking for existing {name} installation...")
         executable_path = self._locate_after_winget(check_cmd, package_id)
 
-        # Helper: check if winget is available
-        def winget_available() -> bool:
-            return bool(shutil.which('winget'))
+        winget = find_executable("winget")
 
         if executable_path:
             # Already installed; attempt upgrade only if winget is present
-            if winget_available():
+            if winget:
                 self.installation_progress.emit(f"{name} found. Checking for updates...")
                 try:
-                    rc, tail = self._run_with_progress(upgrade_cmd, f"Updating {name}")
+                    rc, tail = self._run_with_progress([winget, *upgrade_cmd[1:]], f"Updating {name}")
                     if rc == 0:
                         self.installation_progress.emit(f"{name} updated successfully!")
                         self.success = True
@@ -224,7 +213,7 @@ class InstallationWorker(QThread):
         
         self.installation_progress.emit(f"Installing {name}...")
         # For fresh install, require winget; if missing, provide actionable message
-        if not winget_available():
+        if not winget:
             self.success = False
             self.message = (
                 f"Cannot install {name}: winget (App Installer) not found.\n"
@@ -233,7 +222,7 @@ class InstallationWorker(QThread):
             return
 
         try:
-            rc, tail = self._run_with_progress(install_cmd, f"Installing {name}")
+            rc, tail = self._run_with_progress([winget, *install_cmd[1:]], f"Installing {name}")
         except FileNotFoundError as e:
             # Defensive: translate WinError 2 into a clear message
             self.success = False
@@ -311,22 +300,19 @@ class InstallationWorker(QThread):
 
         if getattr(sys, "frozen", False):
             env_py = os.environ.get("PYTHON_EXECUTABLE")
-            if env_py:
+            if env_py and os.path.isabs(env_py) and os.path.isfile(env_py):
                 interpreter_cmds.append([env_py])
-            launcher = shutil.which("py")
+            launcher = find_executable("py")
             if launcher:
                 interpreter_cmds.append([launcher, "-3"])
             for name in ("python3", "python", "pythonw"):
-                path_candidate = shutil.which(name)
+                path_candidate = find_executable(name)
                 if path_candidate:
                     interpreter_cmds.append([path_candidate])
         else:
             exe = getattr(sys, "executable", None)
             if exe:
                 interpreter_cmds.append([exe])
-
-        if not interpreter_cmds:
-            interpreter_cmds.append(["python"])
 
         self.installation_progress.emit("Ensuring Python extras for yt-dlp (default,curl-cffi)...")
         package_spec = "yt-dlp[default,curl-cffi]"
@@ -528,6 +514,10 @@ class SettingsWindow(QDialog):
         api_layout.addWidget(self.api_show_checkbox)
 
         layout.addLayout(api_layout)
+        self.key_warning = QLabel()
+        self.key_warning.setWordWrap(True)
+        self.key_warning.hide()
+        layout.addWidget(self.key_warning)
 
         spacer2 = QSpacerItem(20, 20, QSizePolicy.Minimum,
                               QSizePolicy.Expanding)
@@ -632,8 +622,19 @@ class SettingsWindow(QDialog):
             "ffmpeg_path": self.ffmpeg_input.text(),
             "yt_dlp_path": self.yt_dlp_input.text(),
             "browser_cookies": self.browser_combobox.currentText(),
-            "youtube_api_key": self.youtube_api_input.text(),
         }
+        if self.youtube_api_input.isModified():
+            try:
+                store_api_key(self.settings, self.youtube_api_input.text().strip())
+            except Exception:
+                QMessageBox.warning(
+                    self, "YouTube API key",
+                    "Credential storage is unavailable. The new key is session-only. "
+                    "Any previously saved key is unchanged."
+                )
+            else:
+                self.youtube_api_input.setModified(False)
+                self.key_warning.hide()
         save_app_settings(self.settings, settings_data)
         self.settings_saved.emit()  # Emit the custom signal
         self.accept()
@@ -645,8 +646,16 @@ class SettingsWindow(QDialog):
             self.ffmpeg_input.setText(settings_data["ffmpeg_path"])
         if settings_data.get("yt_dlp_path"):
             self.yt_dlp_input.setText(settings_data["yt_dlp_path"])
-        if settings_data.get("youtube_api_key"):
-            self.youtube_api_input.setText(settings_data["youtube_api_key"])
+        try:
+            self.youtube_api_input.setText(load_api_key(self.settings))
+        except Exception:
+            legacy = self.settings.value("youtube_api_key", "", type=str)
+            self.youtube_api_input.setText(legacy)
+            self.key_warning.setText(
+                "Credential storage unavailable. The existing key remains in plain text."
+                if legacy else "Credential storage unavailable. New keys are session-only."
+            )
+            self.key_warning.show()
         
         # Restore browser selection if present
         browser_cookies = settings_data.get("browser_cookies", "None")
@@ -704,13 +713,13 @@ class SettingsWindow(QDialog):
         if success:
             if package_type == "ffmpeg":
                 # Try to find FFmpeg path
-                ffmpeg_path = shutil.which('ffmpeg') or find_executable('ffmpeg')
+                ffmpeg_path = find_executable('ffmpeg')
                 if ffmpeg_path:
                     self.ffmpeg_input.setText(ffmpeg_path)
                     self.settings.setValue("ffmpeg_path", ffmpeg_path)
             elif package_type == "ytdlp":
                 # Try to find yt-dlp path
-                ytdlp_path = shutil.which('yt-dlp') or find_executable('yt-dlp')
+                ytdlp_path = find_executable('yt-dlp')
                 if ytdlp_path:
                     self.yt_dlp_input.setText(ytdlp_path)
                     self.settings.setValue("yt_dlp_path", ytdlp_path)

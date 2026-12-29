@@ -35,7 +35,6 @@ from .constants import (
     DONE_LABEL_COLOR,
 )
 import os
-import shutil
 import sys
 
 
@@ -316,14 +315,9 @@ class MainWindow(QMainWindow):
         
         # If the paths are empty, try to find them dynamically
         if not ffmpeg_path:
-            ffmpeg_path = shutil.which('ffmpeg')
-            if not ffmpeg_path:
-                ffmpeg_path = find_executable('ffmpeg')
-                
+            ffmpeg_path = find_executable('ffmpeg')
         if not yt_dlp_path:
-            yt_dlp_path = shutil.which('yt-dlp')
-            if not yt_dlp_path:
-                yt_dlp_path = find_executable('yt-dlp')
+            yt_dlp_path = find_executable('yt-dlp')
 
         # Validate the paths
         if not ffmpeg_path or not os.path.exists(ffmpeg_path):

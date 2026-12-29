@@ -19,7 +19,7 @@ A modern, feature-rich text editor built with PyQt6, supporting multiple program
 - 📂 Open existing files
 - 💾 Save files
 - 📋 Save As functionality
-- 🔄 Recent files history
+- Prompts before replacing unsaved edits and saves through a temporary file
 
 ### 👁️ View Features
 - 🔍 Zoom In/Out capabilities
@@ -68,6 +68,7 @@ A modern, feature-rich text editor built with PyQt6, supporting multiple program
    ```
 2. Install dependencies:
    ```bash
+   cd Projects/apps/NoteApp
    pip install -r requirements.txt
    ```
 3. Run the application:
@@ -77,6 +78,17 @@ A modern, feature-rich text editor built with PyQt6, supporting multiple program
 
 ### 🔄 Legacy Version
 A PyQt5 version is available in `NoteApp_PyQt5.py`, but it lacks the advanced features of the PyQt6 version.
+
+Both versions use `file_operations.py` in the same directory and read and write UTF-8 text.
+
+### File operation tests
+
+Run each Qt version in its own process from this directory with Python 3.11 or later.
+
+```bash
+NOTEAPP_QT=5 python -m unittest test_file_operations
+NOTEAPP_QT=6 python -m unittest test_file_operations
+```
 
 ## 📜 License
 

@@ -41,20 +41,20 @@ a = Analysis(
     pathex=[],
     binaries=extra_binaries,
     datas=[
-        ('last_dir.json', '.'),
         ('icons', 'icons'),
         ('pdf_combiner', 'pdf_combiner'),
     ],
     hiddenimports=[
         'PyQt6',
-        'PyPDF2',
-        'fitz',  # PyMuPDF
+        'pypdf',
+        'pymupdf',  # PyMuPDF
         'pdf2docx',
         'tabula',
         'jpype',  # Required for tabula
         'pptx',
         'pdfplumber',
         'pandas',
+        'xlsxwriter',
         # Ensure XML parser binary is bundled
         'pyexpat',
         'xml.parsers.expat',

@@ -9,6 +9,12 @@ import os
 from pygments.lexers import get_lexer_for_filename
 from pygments.util import ClassNotFound
 
+if __package__:
+    from .file_operations import confirm_changes, save_text
+else:
+    from file_operations import confirm_changes, save_text
+
+
 class VSCodeColorScheme:
     """VS Code-like color schemes for different lexers"""
     
@@ -230,7 +236,14 @@ class NoteApp(QMainWindow):
         self.setup_ui()
         self.show()
     
+    def _can_replace_document(self):
+        return not self.text_editor.isModified() or confirm_changes(self, QMessageBox)
+
     def closeEvent(self, event):
+        if not self._can_replace_document():
+            event.ignore()
+            return
+        event.accept()
         self.settings.setValue("MainWindow/geometry", self.saveGeometry())
         self.settings.setValue("MainWindow/last_folder", self.last_folder)
     
@@ -389,11 +402,14 @@ class NoteApp(QMainWindow):
 
     def new_file(self):
         """Create a new file"""
-        self.text_editor.clear()
+        if not self._can_replace_document():
+            return
+        self.text_editor.setText("")
+        self.text_editor.setModified(False)
+        self.detect_language("")
         self.current_file = None
         self.setWindowTitle("NoteApp - [New]")
-        self.file_type_label.setText("Text")
-    
+
     def update_line_col(self):
         """Update the line and column indicators in the status bar"""
         line, col = self.text_editor.getCursorPosition()
@@ -638,47 +654,49 @@ class NoteApp(QMainWindow):
         self.text_editor.setMarginsForegroundColor(QColor("#AAAAAA"))  # Light gray numbers
         self.text_editor.setMarginsBackgroundColor(QColor("#1E1E1E"))  # Match editor background
 
+    def _set_current_file(self, file_path):
+        self.current_file = file_path
+        self.last_folder = QtCore.QFileInfo(file_path).path()
+        self.setWindowTitle(f"NoteApp - {file_path}")
+        self.text_editor.setModified(False)
+        self.detect_language(file_path)
+
     def open_file(self):
-        dialog = QFileDialog(self)
-        dialog.setOption(QFileDialog.Option.DontUseNativeDialog)  # Use Qt's dialog instead of system dialog
-        file_path, _ = dialog.getOpenFileName(self, "Open File", self.last_folder)
-        if file_path:
-            self.last_folder = QtCore.QFileInfo(file_path).path()
-            self.current_file = file_path
-            try:
-                with open(file_path, 'r', encoding='utf-8') as f:
-                    file_text = f.read()
-                self.text_editor.setText(file_text)
-                self.setWindowTitle(f"NoteApp - {file_path}")
-                self.detect_language(file_path)
-            except Exception as e:
-                QMessageBox.critical(self, "Error", f"Failed to open file: {str(e)}")
+        file_path, _ = QFileDialog.getOpenFileName(self, "Open File", self.last_folder)
+        if not file_path or not self._can_replace_document():
+            return
+        try:
+            with open(file_path, encoding="utf-8", newline="") as source:
+                text = source.read()
+            if "\x00" in text:
+                raise ValueError("Cannot edit files containing null bytes.")
+        except (OSError, ValueError) as error:
+            QMessageBox.critical(self, "Error", f"Failed to open file: {error}")
+            return
+        self.text_editor.setText(text)
+        self._set_current_file(file_path)
 
     def save_file_as(self):
-        dialog = QFileDialog(self)
-        dialog.setOption(QFileDialog.Option.DontUseNativeDialog)  # Use Qt's dialog instead of system dialog
-        file_path, _ = dialog.getSaveFileName(self, "Save File As", self.last_folder)
-        if file_path:
-            self.last_folder = QtCore.QFileInfo(file_path).path()
-            self.current_file = file_path
-            self._save_to_file(file_path)
-            self.detect_language(file_path)
-    
+        file_path, _ = QFileDialog.getSaveFileName(self, "Save File As", self.last_folder)
+        if not file_path or not self._save_to_file(file_path):
+            return False
+        self._set_current_file(file_path)
+        return True
+
     def save_file(self):
-        if self.current_file:
-            self._save_to_file(self.current_file)
-        else:
-            self.save_file_as()
-    
+        if not self.current_file:
+            return self.save_file_as()
+        return self._save_to_file(self.current_file)
+
     def _save_to_file(self, file_path):
-        """Helper method to save content to a file"""
         try:
-            with open(file_path, 'w', encoding='utf-8') as f:
-                f.write(self.text_editor.text())
-            self.setWindowTitle(f"NoteApp - {file_path}")
-        except Exception as e:
-            QMessageBox.critical(self, "Error", f"Failed to save file: {str(e)}")
-    
+            save_text(QtCore, file_path, self.text_editor.text())
+        except (OSError, UnicodeError) as error:
+            QMessageBox.critical(self, "Error", f"Failed to save file: {error}")
+            return False
+        self.text_editor.setModified(False)
+        return True
+
     def find_text(self):
         dialog = QInputDialog(self)
         dialog.setStyleSheet("""
