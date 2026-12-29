@@ -42,6 +42,9 @@ The script automatically:
 
 ## Version History
 
+### v0.9.1
+- Remove the generic checkbox selector to prevent clicks on unrelated page controls.
+
 ### v0.9.0
 - Added enterprise captcha support
 - Enhanced detection system
@@ -58,5 +61,5 @@ The script automatically:
 <div align="center">
 <img src="https://pngimg.com/uploads/robot/robot_PNG96.png" alt="Robot Icon" width="64">
 
-**Current Version: 0.9.0**
+**Current Version: 0.9.1**
 </div>

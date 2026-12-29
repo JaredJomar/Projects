@@ -29,6 +29,9 @@ For an authorized download, right-click the PDF in your Drive file list and choo
 
 ## Version History
 
+### v0.1.2
+- Pin jsPDF to 4.2.1.
+
 ### v0.1.1
 - Empty exports and PDF generation errors now show a dismissible message with Drive's supported download options.
 
@@ -52,5 +55,5 @@ To check the error messages locally, open `tests/feedback.html` in Chromium. It 
 <div align="center">
 <img src="https://www.google.com/s2/favicons?sz=64&domain=google.com" alt="Drive Icon" width="64">
 
-**Current Version: 0.1.1**
+**Current Version: 0.1.2**
 </div>

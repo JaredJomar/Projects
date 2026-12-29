@@ -2,7 +2,7 @@
 // @name         YouTube Subscription Visibility Manager
 // @namespace    http://tampermonkey.net/
 // @author       JJJ
-// @version      0.1.5
+// @version      0.1.6
 // @description  Control which subscribed channels are visible in the YouTube subscriptions feed without unsubscribing.
 // @match        https://www.youtube.com/*
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=youtube.com
@@ -15,7 +15,7 @@
 
     const Config = {
         appName: 'YT Subscription Visibility Manager',
-        version: '0.1.5',
+        version: '0.1.6',
         storageKey: 'ytsvm_data_v014',
         visibilityBatchSize: 100,
 
@@ -316,79 +316,81 @@
             element.addEventListener('touchmove', (event) => {
                 event.stopPropagation();
             }, { passive: false });
-        },
-
-        deepMerge(target, source) {
-            const output = { ...target };
-            for (const [key, value] of Object.entries(source || {})) {
-                if (
-                    value &&
-                    typeof value === 'object' &&
-                    !Array.isArray(value) &&
-                    typeof output[key] === 'object' &&
-                    output[key] !== null &&
-                    !Array.isArray(output[key])
-                ) {
-                    output[key] = this.deepMerge(output[key], value);
-                } else {
-                    output[key] = value;
-                }
-            }
-            return output;
         }
     };
 
     const Storage = {
+        syncInfo(auth) {
+            return {
+                lastSyncAt: Number.isFinite(auth?.lastSyncAt) ? auth.lastSyncAt : 0,
+                lastSyncStatus: typeof auth?.lastSyncStatus === 'string'
+                    ? auth.lastSyncStatus : Config.auth.lastSyncStatus
+            };
+        },
+
+        readSettings(raw) {
+            const settings = { ...Config.settings };
+            for (const key of Object.keys(settings)) {
+                const value = raw?.[key];
+                if (typeof value === typeof settings[key]) settings[key] = value;
+            }
+            return settings;
+        },
+
+        readChannels(raw, strict = false) {
+            if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+                throw new TypeError('Expected a channel dictionary');
+            }
+            const channels = Object.create(null);
+            for (const [id, entry] of Object.entries(raw)) {
+                const key = entry?.key ?? id;
+                if (!entry || typeof entry.title !== 'string' || typeof key !== 'string' ||
+                    !key || Object.hasOwn(Object.prototype, key) || Object.hasOwn(channels, key) ||
+                    ['handle', 'id', 'url', 'source'].some(field =>
+                        entry[field] != null && typeof entry[field] !== 'string')) {
+                    if (strict) throw new TypeError('Invalid channel record');
+                    continue;
+                }
+                channels[key] = { ...entry, key, enabled: entry.enabled === true };
+            }
+            return channels;
+        },
+
         load() {
-            try {
-                const raw = localStorage.getItem(Config.storageKey);
-
-
-                if (!raw) {
-                    const legacyKeys = ['ytsvm_data_v013', 'ytsvm_data_v012', 'ytsvm_data_v011', 'ytsvm_data_v020', 'ytsvm_data_v010'];
-                    let oldRaw = null;
-                    let foundKey = '';
-                    for (const lk of legacyKeys) {
-                        const candidate = localStorage.getItem(lk);
-                        if (candidate) { oldRaw = candidate; foundKey = lk; break; }
-                    }
-                    if (oldRaw) {
+            const keys = [Config.storageKey, 'ytsvm_data_v013', 'ytsvm_data_v012',
+                'ytsvm_data_v011', 'ytsvm_data_v020', 'ytsvm_data_v010'];
+            let loaded = false;
+            for (const key of keys) {
+                try {
+                    const raw = localStorage.getItem(key);
+                    if (!raw) continue;
+                    const data = JSON.parse(raw);
+                    if (data.auth?.accessToken || data.auth?.isConnected || data.auth?.tokenExpiresAt) {
+                        data.auth = this.syncInfo(data.auth);
                         try {
-                            const oldParsed = JSON.parse(oldRaw);
-                            AppState.channels = oldParsed.channels || {};
-                            AppState.settings = { ...Config.settings, ...(oldParsed.settings || {}) };
-                            AppState.auth = { ...Config.auth, ...(oldParsed.auth || {}) };
-                            Logger.log(`Migrated data from ${foundKey}.`);
-                            this.save();
-                        } catch (migErr) {
-                            Logger.warn(`Migration from ${foundKey} failed.`, migErr);
+                            localStorage.setItem(key, JSON.stringify(data));
+                        } catch {
+                            Logger.warn('Could not clear old sign-in data.');
                         }
                     }
-                    return;
+                    if (loaded) continue;
+                    AppState.channels = this.readChannels(data.channels);
+                    AppState.settings = this.readSettings(data.settings);
+                    AppState.auth = { ...Config.auth, ...this.syncInfo(data.auth) };
+                    loaded = true;
+                    if (key !== Config.storageKey) this.save();
+                } catch (error) {
+                    Logger.error('Failed to load storage.', error);
                 }
-
-                const parsed = JSON.parse(raw);
-
-                AppState.channels = parsed.channels || {};
-                AppState.settings = {
-                    ...Config.settings,
-                    ...(parsed.settings || {})
-                };
-                AppState.auth = {
-                    ...Config.auth,
-                    ...(parsed.auth || {})
-                };
-            } catch (error) {
-                Logger.error('Failed to load storage.', error);
             }
         },
 
-        save(requireSuccess = false) {
+        save(requireSuccess = false, state = AppState) {
             try {
                 const payload = {
-                    channels: AppState.channels,
-                    settings: AppState.settings,
-                    auth: AppState.auth
+                    channels: state.channels,
+                    settings: state.settings,
+                    auth: this.syncInfo(state.auth)
                 };
 
                 localStorage.setItem(Config.storageKey, JSON.stringify(payload));
@@ -407,42 +409,19 @@
                     ...AppState.settings,
                     oauthClientId: AppState.settings.oauthClientId || ''
                 },
-                auth: {
-                    ...AppState.auth,
-                    accessToken: '',
-                    tokenExpiresAt: 0,
-                    isConnected: false
-                }
+                auth: this.syncInfo(AppState.auth)
             };
         },
 
         importData(imported) {
-            const mergedSettings = Utils.deepMerge(Config.settings, imported.settings || {});
-            const mergedAuth = Utils.deepMerge(Config.auth, imported.auth || {});
-
-
-            const rawChannels = imported.channels || {};
-            const sanitized = {};
-            for (const [k, ch] of Object.entries(rawChannels)) {
-                if (!ch || typeof ch !== 'object') continue;
-                const entry = { ...ch };
-                if (!entry.key) entry.key = k;
-                sanitized[entry.key] = entry;
-            }
-
-            AppState.channels = sanitized;
-            AppState.settings = mergedSettings;
-            AppState.auth = {
-                ...mergedAuth,
-                accessToken: '',
-                tokenExpiresAt: 0,
-                isConnected: false,
-                lastSyncStatus: imported?.auth?.lastSyncStatus || 'Imported data'
+            const next = {
+                channels: this.readChannels(imported.channels, true),
+                settings: this.readSettings(imported.settings),
+                auth: { ...Config.auth, ...this.syncInfo(imported.auth) }
             };
-
+            this.save(true, next);
+            Object.assign(AppState, next);
             ChannelStore.rebuildIndexes();
-
-            Storage.save();
         }
     };
 
@@ -2442,7 +2421,7 @@
                         <div class="ytsvm-toggle-row">
                             <span class="ytsvm-badge">${channel.enabled ? 'Enabled' : 'Disabled'}</span>
                             <label>
-                                <input type="checkbox" data-key="${Utils.escapeHtml(channel.key)}" ${channel.enabled ? 'checked' : ''}>
+                                <input type="checkbox" ${channel.enabled ? 'checked' : ''}>
                             </label>
                         </div>
                     `;

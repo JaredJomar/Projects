@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Channel AutoPlaylist Generator (API)
 // @namespace    http://tampermonkey.net/
-// @version      0.0.2
+// @version      0.0.3
 // @description  Generate custom playlists from YouTube channels using the YouTube Data API v3, separating videos and Shorts with sorting options
 // @author       JJJ
 // @match        https://www.youtube.com/*
@@ -9,6 +9,7 @@
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_xmlhttpRequest
+// @connect      www.googleapis.com
 // @grant        GM_addStyle
 // @grant        GM_registerMenuCommand
 // @license      MIT
@@ -118,6 +119,7 @@
                 GM_xmlhttpRequest({
                     method: 'GET',
                     url,
+                    anonymous: true,
                     timeout: 30000,
                     onload: (response) => {
                         if (response.status === 200) {
@@ -392,6 +394,7 @@
                 item.className = 'yt-video-item';
                 item.href = `https://www.youtube.com/watch?v=${video.id.videoId}`;
                 item.target = '_blank';
+                item.rel = 'noopener noreferrer';
 
                 const info = document.createElement('div');
                 info.className = 'yt-video-info';
@@ -415,13 +418,19 @@
 
         showLoading() {
             if (this.listContainer) {
-                this.listContainer.innerHTML = '<div class="yt-loading">Loading videos...</div>';
+                const loading = document.createElement('div');
+                loading.className = 'yt-loading';
+                loading.textContent = 'Loading videos...';
+                this.listContainer.replaceChildren(loading);
             }
         }
 
         showError(message) {
             if (this.listContainer) {
-                this.listContainer.innerHTML = `<div class="yt-error">${message}</div>`;
+                const error = document.createElement('div');
+                error.className = 'yt-error';
+                error.textContent = message;
+                this.listContainer.replaceChildren(error);
             }
         }
 
@@ -446,7 +455,7 @@
 
         updateVideoList(videosData) {
             if (!this.listContainer) return;
-            this.listContainer.innerHTML = '';
+            this.listContainer.replaceChildren();
             this.listContainer.appendChild(this.createVideoList(videosData[this.currentTab]));
         }
 

@@ -31,6 +31,9 @@ The settings dialog lets you enable or disable recap skipping, intro skipping, n
 
 ## Version History
 
+### v0.0.3
+- Remove the unused jQuery dependency.
+
 ### v0.0.2
 - Stops playback checks when video is not playing and cancels pending next-episode clicks when the player is removed
 
@@ -47,5 +50,5 @@ The settings dialog lets you enable or disable recap skipping, intro skipping, n
 <div align="center">
 <img src="https://www.google.com/s2/favicons?sz=64&domain=tv.apple.com" alt="Apple TV Icon">
 
-**Current Version: 0.0.2**
+**Current Version: 0.0.3**
 </div>

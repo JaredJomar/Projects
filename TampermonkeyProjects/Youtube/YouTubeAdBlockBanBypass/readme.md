@@ -30,6 +30,9 @@ Script runs automatically in the background:
 
 ## Version History
 
+### v0.1.2
+- Drop unused menu and storage permissions.
+
 ### v0.1.1
 - Added duplicate iframe cleanup
 - Improved error screen detection
@@ -45,5 +48,5 @@ Script runs automatically in the background:
 <div align="center">
 <img src="https://www.google.com/s2/favicons?sz=64&domain=youtube.com" alt="YouTube Icon">
 
-**Current Version: 0.1.1**
+**Current Version: 0.1.2**
 </div>

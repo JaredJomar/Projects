@@ -59,6 +59,13 @@ Enhance your Outlook Web App experience with quick email filter management and a
 
 ## Version History
 
+### v0.0.7
+- Remove hardcoded email addresses and `login_hint` from account switching.
+- Ignore keyboard shortcuts inside editable fields, during IME composition, or with unexpected modifier keys.
+- Ignore Arrow navigation inside open menus, dialogs, listboxes, and comboboxes.
+- Ignore repeated `F2` and `Alt+S` keydown events.
+- Guard `localStorage` access and validate stored filter values against `FILTER_OPTIONS`.
+
 ### v0.0.6
 - Reapply the saved filter when the selected folder changes, even if the URL stays the same.
 - Apply the saved filter in the final folder after rapid navigation without pressing F2.
@@ -94,7 +101,7 @@ Enhance your Outlook Web App experience with quick email filter management and a
 
 - **Author**: JJJ
 - **License**: [MIT](https://choosealicense.com/licenses/mit/)
-- **Version**: 0.0.6
+- **Version**: 0.0.7
 
 ### Local regression test
 
@@ -105,4 +112,6 @@ With Playwright and its Chromium installed, run `node --test TampermonkeyProject
 
 <div align="center">
 <img src="https://www.google.com/s2/favicons?sz=64&domain=office.com" alt="Outlook Icon">
+
+**Current Version: 0.0.7**
 </div>

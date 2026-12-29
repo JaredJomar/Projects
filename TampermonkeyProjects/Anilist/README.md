@@ -23,6 +23,9 @@ Add a TV Time button to AniList anime pages and carry the title into a TV Time s
 
 ## Version History
 
+### v0.0.3
+- Isolate search tabs from the opening page.
+
 ### v0.0.2
 - Supports anime detail URLs without a slug or trailing slash and removes the button when navigating away from an anime detail page
 
@@ -45,5 +48,5 @@ The fixture serves both pages inside an offline browser context and does not use
 <div align="center">
 <img src="https://www.google.com/s2/favicons?sz=64&domain=anilist.co" alt="AniList Icon">
 
-**Current Version: 0.0.2**
+**Current Version: 0.0.3**
 </div>

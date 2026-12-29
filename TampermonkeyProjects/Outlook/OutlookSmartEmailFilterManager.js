@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Outlook Smart Email Filter Manager
 // @namespace    http://tampermonkey.net/
-// @version      0.0.6
+// @version      0.0.7
 // @description  Manage Outlook Web App email filters with a popup. Features:
 //               - Press F2 to open filter selection
 //               - Left/Right arrows to navigate between emails
@@ -129,7 +129,24 @@
     // =====================================
     // State
     // =====================================
-    let selectedFilter = localStorage.getItem(STORAGE_KEY) || "Unread";
+    function readStoredFilter() {
+        try {
+            const value = localStorage.getItem(STORAGE_KEY);
+            return FILTER_OPTIONS.some(option => option.label === value) ? value : "Unread";
+        } catch (_) {
+            return "Unread";
+        }
+    }
+
+    function saveStoredFilter(filter) {
+        try {
+            localStorage.setItem(STORAGE_KEY, filter);
+        } catch (_) {
+            log("Could not persist filter preference");
+        }
+    }
+
+    let selectedFilter = readStoredFilter();
     let currentRoute = '';
     let currentFolder = null;
     let lastFilterApplied = Date.now();
@@ -295,8 +312,9 @@
     }
 
     function selectFilter(filter) {
+        if (!FILTER_OPTIONS.some(option => option.label === filter)) return;
         selectedFilter = filter;
-        localStorage.setItem(STORAGE_KEY, filter);
+        saveStoredFilter(filter);
         updateChipStyles();
         setStatus('ok', filter);
         closePopup();
@@ -490,20 +508,37 @@
     // =====================================
     // Keyboard events
     // =====================================
+    function isEditableEvent(e) {
+        const target = e.composedPath?.()?.[0] ?? e.target;
+        if (!(target instanceof Element)) return false;
+        if (target.isContentEditable) return true;
+        return Boolean(target.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"], [role="textbox"]'));
+    }
+
+    function isArrowNavigationBlocked(e) {
+        if (isPopupOpen || isEditableEvent(e)) return true;
+        const target = e.composedPath?.()?.[0] ?? e.target;
+        return target instanceof Element && Boolean(target.closest('[role="menu"], [role="dialog"], [role="listbox"], [role="combobox"]'));
+    }
+
     function handleKeyboardEvents(e) {
+        if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
+        const hasModifier = e.ctrlKey || e.metaKey || e.altKey || e.shiftKey;
         switch (e.key) {
             case "F2":
+                if (hasModifier || e.repeat) return;
                 e.preventDefault();
                 togglePopup();
                 break;
             case "Escape":
+                if (hasModifier) return;
                 if (isPopupOpen) closePopup();
                 break;
             case "ArrowLeft":
-                if (!isPopupOpen) clickNavigationButton("previous");
+                if (!hasModifier && !isArrowNavigationBlocked(e)) clickNavigationButton("previous");
                 break;
             case "ArrowRight":
-                if (!isPopupOpen) clickNavigationButton("next");
+                if (!hasModifier && !isArrowNavigationBlocked(e)) clickNavigationButton("next");
                 break;
         }
     }
@@ -580,7 +615,6 @@
 
     function handleAccountMenu(container) {
         // Priority 1: a real switchTo link (second account already signed in)
-        // From the live.com HTML: <a class="primaryAction switchTo" href="...outlook.office.com...login_hint=user@example.com">
         const switchLink = container.querySelector('a.switchTo');
         if (switchLink) {
             const label = switchLink.getAttribute('aria-label') || switchLink.href || 'account';
@@ -590,22 +624,18 @@
             return;
         }
 
-        // Priority 2: detect what accounts exist and navigate to the other one directly
-        // We know from the HTML the two login_hint values: user@example.com and user@example.com
-        // Detect current domain and navigate to the other
+        // Priority 2: navigate between Outlook personal (live.com) and work/school (office.com)
         const isOnOffice = window.location.hostname.includes('outlook.office.com');
         const isOnLive = window.location.hostname.includes('outlook.live.com');
 
         if (isOnOffice) {
-            // Currently on UPR (office.com), go to hotmail (live.com)
-            showToast('Switching to Hotmail...', 'info');
+            showToast('Switching to Outlook.com...', 'info');
             window.location.href = 'https://outlook.live.com/mail/';
             return;
         }
 
         if (isOnLive) {
-            // Currently on hotmail (live.com), go to UPR (office.com)
-            showToast('Switching to UPR...', 'info');
+            showToast('Switching to Microsoft 365 Outlook...', 'info');
             window.location.href = 'https://outlook.office.com/mail/';
             return;
         }
@@ -657,7 +687,10 @@
 
         document.addEventListener("keydown", handleKeyboardEvents, true);
         document.addEventListener("keydown", e => {
-            if (e.altKey && (e.key === "s" || e.key === "S")) {
+            if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.repeat) return;
+            if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey
+                && (e.key === "s" || e.key === "S")
+                && !isEditableEvent(e)) {
                 e.preventDefault();
                 switchToNextAccount();
             }
@@ -683,7 +716,7 @@
         window.addEventListener("pagehide", cancelFilter);
 
         removeAdElement();
-        log("Initialized (v0.0.6)");
+        log("Initialized (v0.0.7)");
         if (isValidRoute()) tryApplyFilter();
     }
 

@@ -1,12 +1,11 @@
 // ==UserScript==
 // @name         Apple TV Enhancements
 // @namespace    http://tampermonkey.net/
-// @version      0.0.2
+// @version      0.0.3
 // @description  Enhancements for Apple TV video player: auto Fullscreen, skip intro, skip credits, and more.
 // @author       JJJ
 // @match        https://tv.apple.com/*
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=apple.com
-// @require      https://ajax.googleapis.com/ajax/libs/jquery/2.2.4/jquery.min.js
 // @grant        GM_setValue
 // @grant        GM_getValue
 // @grant        GM_registerMenuCommand

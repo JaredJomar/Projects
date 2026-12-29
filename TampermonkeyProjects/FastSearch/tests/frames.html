@@ -8,8 +8,8 @@
 <textarea id="area" aria-label="Page textarea"></textarea>
 <div id="editable" contenteditable="true">Editable text</div>
 <pre id="results">Running…</pre>
-<script src="https://unpkg.com/react@17/umd/react.production.min.js"></script>
-<script src="https://unpkg.com/react-dom@17/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/react@17.0.2/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@17.0.2/umd/react-dom.production.min.js"></script>
 <script>
   // Stand in for Tampermonkey's APIs. Load the real userscript in every document
   // so the fixture exercises the runtime guard even outside a script manager.
@@ -21,8 +21,10 @@
     style.textContent = css;
     document.head.append(style);
   };
-  window.GM_getValue = (_, fallback) => fallback;
-  window.GM_setValue = () => {};
+  const stored = new Map([['fastsearch_selected_text', 'old selection']]);
+  window.GM_getValue = (key, fallback) => stored.get(key) ?? fallback;
+  window.GM_setValue = (key, value) => stored.set(key, value);
+  window.GM_deleteValue = key => stored.delete(key);
   window.GM_registerMenuCommand = () => { menuCount++; };
 </script>
 <script src="../FastSearch.js" onerror="scriptFailed = true"></script>
@@ -42,6 +44,11 @@
   } else {
     const checks = [];
     const check = (ok, label) => checks.push({ ok, label });
+    const selection = window.getSelection();
+    selection.selectAllChildren(target);
+    target.dispatchEvent(new MouseEvent('mousedown', { button: 2, bubbles: true }));
+    check(!stored.has('fastsearch_selected_text'), 'Right-click leaves no saved selection');
+    selection.removeAllRanges();
     const embed = (name, sandbox) => new Promise((resolve, reject) => {
       const frame = document.createElement('iframe');
       frame.title = name;

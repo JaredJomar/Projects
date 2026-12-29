@@ -100,6 +100,38 @@ function pick(filter) {
         document.querySelector('#ofm-popup').remove();
         await wait(440);
         check('replacing the picker cancels its pending filter attempt', clicks.length === applied);
+
+        const editor = document.createElement('input');
+        const editable = document.createElement('div');
+        editable.setAttribute('contenteditable', 'true');
+        const dialog = document.createElement('div');
+        dialog.setAttribute('role', 'dialog');
+        const dialogButton = document.createElement('button');
+        dialog.append(dialogButton);
+        document.body.append(editor, editable, dialog);
+
+        const dispatch = (target, key, extra = {}) =>
+            target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...extra }));
+        const prevClicks = nextClicks;
+        dispatch(editor, 'ArrowRight');
+        dispatch(editable, 'ArrowRight');
+        dispatch(dialogButton, 'ArrowRight');
+        dispatch(document, 'ArrowRight', { ctrlKey: true });
+        dispatch(document, 'ArrowRight', { isComposing: true });
+        dispatch(document, 'F2', { ctrlKey: true });
+        dispatch(document, 'F2', { repeat: true });
+        dispatch(document, 'F2', { isComposing: true });
+        dispatch(editor, 's', { altKey: true });
+        dispatch(document, 's', { altKey: true, ctrlKey: true });
+        dispatch(document, 's', { altKey: true, repeat: true });
+        check('shortcuts ignore editable fields, dialogs, modifiers, repeat, and composition',
+            nextClicks === prevClicks
+            && !document.querySelector('#ofm-popup.ofm-visible')
+            && !document.querySelector('#ofm-toast.ofm-toast-show'));
+
+        editor.remove();
+        editable.remove();
+        dialog.remove();
     } catch (error) {
         check(error.message, false);
     } finally {

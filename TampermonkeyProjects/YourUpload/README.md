@@ -24,7 +24,7 @@ Automate your YourUpload.com download experience with smart button detection and
 | Author | JJJ |
 | License | MIT |
 
-**Current Version: 0.0.2**
+**Current Version: 0.0.3**
 
 ## Local regression fixture
 

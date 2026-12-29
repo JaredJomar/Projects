@@ -79,6 +79,9 @@ Fast Search does not intercept Insert inside embedded frames.
 
 ## Version History
 
+### v0.1.8
+- Pin both React dependencies to 17.0.2. Clear the old selection cache and stop saving selected text on right-click.
+
 ### v0.1.7
 - Run Fast Search only in the top-level page so embedded frames cannot open their own search panels.
 
@@ -120,5 +123,5 @@ Serve this directory over HTTP and open `tests/frames.html` in a browser. The fi
 <div align="center">
 <img src="https://th.bing.com/th/id/OUG.FC606EBD21BF6D1E0D5ABF01EACD594E?rs=1&pid=ImgDetMain" alt="Search Icon" width="64">
 
-**Current Version: 0.1.7**
+**Current Version: 0.1.8**
 </div>

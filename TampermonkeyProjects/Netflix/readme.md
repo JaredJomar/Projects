@@ -41,6 +41,9 @@ Access the settings panel (F2) to customize:
 
 ## Version History
 
+### v0.4.8
+- Remove the unused jQuery dependency.
+
 ### v0.4.7
 - Limit auto-skip to the active playback view and stop it when leaving playback
 - Follow player replacement and control changes across episodes
@@ -69,5 +72,5 @@ Access the settings panel (F2) to customize:
 <div align="center">
 <img src="https://www.google.com/s2/favicons?sz=64&domain=netflix.com" alt="Netflix Icon">
 
-**Current Version: 0.4.7**
+**Current Version: 0.4.8**
 </div>

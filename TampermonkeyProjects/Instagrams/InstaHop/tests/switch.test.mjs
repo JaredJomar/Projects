@@ -88,7 +88,7 @@ test('a login redirect stops a queued switch without reading the login form or c
     f.choose(1)
     assert.match(f.notice(), /sign in.*switch/i)
     assert.equal(f.loginQueries(), 0)
-    assert.deepEqual(f.saved(), saved)
+    assert.deepEqual(f.saved(), saved.map(({ username, displayName }) => ({ username, displayName })))
     f.route('/')
     f.choose(1)
     assert.equal(f.clicks(), 1)
@@ -99,7 +99,7 @@ test('a missing switch control is not reported as an expired session', () => {
     const f = fixture({ native: false })
     f.choose(1)
     assert.match(f.notice(), /switch button not found/i)
-    assert.deepEqual(f.saved(), accounts)
+    assert.deepEqual(f.saved(), accounts.map(({ username, displayName }) => ({ username, displayName })))
     assert.equal(f.current(), '/current/')
 })
 
@@ -113,7 +113,7 @@ test('repeated selections and SPA initialization do not reopen the switcher duri
     assert.match(f.notice(), /verify.*switch/i)
     f.choose(1)
     assert.equal(f.clicks(), 1)
-    assert.deepEqual(f.saved(), accounts)
+    assert.deepEqual(f.saved(), accounts.map(({ username, displayName }) => ({ username, displayName })))
     assert.equal(f.current(), '/current/')
 })
 
@@ -154,15 +154,15 @@ test('a removed queued account on sign-in does not unlock autofill for another s
     f.choose(0)
     assert.match(f.notice(), /sign in.*switch/i)
     assert.equal(f.loginQueries(), 0)
-    assert.deepEqual(f.saved(), saved)
+    assert.deepEqual(f.saved(), saved.map(({ username, displayName }) => ({ username, displayName })))
 })
 
-test('explicit login without a switch redirect can still look up the form once', () => {
+test('explicit login leaves sign-in to Instagram', () => {
     const saved = [accounts[0], { ...accounts[1], usePassword: true }]
     const f = fixture({ saved, path: '/accounts/login/' })
     f.choose(1)
     const queries = f.loginQueries()
-    assert.ok(queries > 0)
+    assert.equal(queries, 0)
     f.choose(1)
     assert.equal(f.loginQueries(), queries)
 })
@@ -177,7 +177,7 @@ for (const profile of [null, 'explore']) test(`an ${profile ? 'incorrectly label
     assert.equal(f.loginQueries(), 0)
 })
 
-for (const path of ['/', '/target/']) test(`confirmation on ${path} leaves independent login available`, () => {
+for (const path of ['/', '/target/']) test(`confirmation on ${path} still leaves login to Instagram`, () => {
     const saved = [accounts[0], { ...accounts[1], usePassword: true }]
     const f = fixture({ saved })
     f.choose(1)
@@ -187,5 +187,17 @@ for (const path of ['/', '/target/']) test(`confirmation on ${path} leaves indep
     f.advance(120_000)
     f.route('/accounts/login/')
     f.choose(1)
-    assert.ok(f.loginQueries() > 0)
+    assert.equal(f.loginQueries(), 0)
+})
+
+test('legacy passwords are removed while account labels survive', () => {
+    const f = fixture({ saved: [null, { ...accounts[0], password: 'legacy', usePassword: true }] })
+    assert.deepEqual(f.saved(), [{ username: 'current', displayName: 'Current' }])
+    assert.deepEqual(f.options(), ['Current'])
+})
+
+test('malformed pending switches are ignored', () => {
+    const f = fixture({ pending: { phase: 'native', started: 0 } })
+    f.choose(1)
+    assert.equal(f.clicks(), 1)
 })

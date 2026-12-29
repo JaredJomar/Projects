@@ -84,6 +84,9 @@ Hidden cards receive a `data-ytsvm-hidden-by` attribute in the DOM containing th
 
 ## Version History
 
+### v0.1.6
+- Keep Google access tokens in memory and clear old stored tokens. Reconnect after a reload to sync. Treat imported channel keys as data.
+
 ### v0.1.5
 - Report partial progress for bulk visibility changes and Undo Enable All, and retry only unresolved changes.
 - Keep saved progress when cancelling a retry, and leave failed changes out of the visible state.
@@ -199,5 +202,5 @@ Hidden cards receive a `data-ytsvm-hidden-by` attribute in the DOM containing th
 <div align="center">
 <img src="https://www.google.com/s2/favicons?sz=64&domain=youtube.com" alt="YouTube Icon" width="64">
 
-**Current Version: 0.1.5**
+**Current Version: 0.1.6**
 </div>

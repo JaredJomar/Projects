@@ -14,7 +14,7 @@ Enhance your JKAnime experience with automatic server selection and player-promp
 - Supports dynamically loaded server controls
 
 ### 🎬 Player Automation
-- Automatically accepts the player prompt
+- Handles the player’s dismiss control once and leaves risk prompts for manual review
 - Runs inside the JKAnime player iframe
 - Prevents repeated clicks on handled buttons
 
@@ -37,6 +37,9 @@ Press F2 to save your preferred video server. Saving does not reload the episode
 
 ## Version History
 
+### v0.0.3
+- Limit prompt handling to one visible player control for five seconds. Leave risk warnings and unrelated buttons alone.
+
 ### v0.0.2
 - Bounded episode auto-selection, with Mega fallback and manual selection preserved
 - Saving the preferred server no longer reloads the page
@@ -57,5 +60,5 @@ Press F2 to save your preferred video server. Saving does not reload the episode
 <div align="center">
 <img src="https://www.google.com/s2/favicons?sz=64&domain=jkanime.net" alt="JKAnime Icon">
 
-**Current Version: 0.0.2**
+**Current Version: 0.0.3**
 </div>

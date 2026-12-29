@@ -32,6 +32,9 @@ Generate custom playlists from any YouTube channel with automatic categorization
 
 ## Version History
 
+### v0.0.3
+- Render API errors as text and request API data without browser cookies.
+
 ### v0.0.2
 - Reports malformed API responses and network timeouts without leaving the loading chip visible.
 - Uses the current URL for channel selection and resolves @handles exactly, even when page metadata still describes the last channel.
@@ -58,5 +61,5 @@ Generate custom playlists from any YouTube channel with automatic categorization
 <div align="center">
 <img src="https://www.google.com/s2/favicons?sz=64&domain=youtube.com" alt="YouTube Icon">
 
-**Current Version: 0.0.2**
+**Current Version: 0.0.3**
 </div>

@@ -1,13 +1,12 @@
 // ==UserScript==
 // @name         Prime Video Enhancements
 // @namespace    http://tampermonkey.net/
-// @version      0.2.6
+// @version      0.2.7
 // @description  Enhancements for Prime Video player: auto Fullscreen, skip intro, skip credits, and more.
 // @author       JJJ
 // @match        https://www.amazon.com/gp/video/*
 // @match        https://www.amazon.com/*/gp/video/*
 // @icon         https://www.google.com/s2/favicons?sz=64&domain=amazon.com
-// @require      https://ajax.googleapis.com/ajax/libs/jquery/2.2.4/jquery.min.js
 // @grant        GM_setValue
 // @grant        GM_getValue
 // @grant        GM_registerMenuCommand
